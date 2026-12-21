@@ -136,6 +136,10 @@ class RollingVideoBuffer:
     ) -> Optional[BufferedFrame]:
         """Accept a BGR frame if not paused, not privacy-masked, and visually changed from last frame."""
         import numpy as np
+        if frame_bgr is None or getattr(frame_bgr, "size", 0) == 0:
+            return None
+        if len(getattr(frame_bgr, "shape", ())) < 2 or frame_bgr.shape[0] <= 0 or frame_bgr.shape[1] <= 0:
+            return None
         if self.paused_for_load and not force:
             return None
         if self.is_window_sensitive(window_title):
