@@ -23,12 +23,15 @@ class HotkeyConfig:
 
 @dataclass
 class ProviderConfig:
-    type: Literal["ollama", "litellm"] = "ollama"
+    type: Literal["ollama", "litellm", "brain"] = "ollama"
     model: Optional[str] = None
     model_quick: Optional[str] = None
     model_conversation: Optional[str] = None
     model_vision: Optional[str] = None
     ollama_host: str = "http://127.0.0.1:11434"
+    brain_url: str = "http://127.0.0.1:8000"
+    brain_model: str = "Bob"
+    brain_model_vision: str = "Qwen4-35B Vision (llama.cpp)"
     litellm_model: Optional[str] = None
     litellm_model_quick: Optional[str] = None
     litellm_model_conversation: Optional[str] = None
@@ -40,6 +43,27 @@ class ProviderConfig:
     request_timeout_seconds: int = 120
     keep_alive_quick: str = "3m"
     keep_alive_conversation: str = "10m"
+
+
+@dataclass
+class RingBufferConfig:
+    enabled: bool = True
+    max_memory_mb: int = 25
+    max_duration_s: int = 90
+    sample_interval_s: float = 1.0
+    diff_threshold: float = 3.5
+    max_frame_width: int = 1280
+    jpeg_quality: int = 72
+    privacy_blocklist: List[str] = field(
+        default_factory=lambda: [
+            "1password",
+            "bitwarden",
+            "keepass",
+            ".env",
+            "private browsing",
+            "incognito",
+        ]
+    )
 
 
 
@@ -115,6 +139,7 @@ class AppConfig:
         "bullets, bold key terms, concise headers."
     )
     typography: TypographyConfig = field(default_factory=TypographyConfig)
+    ring_buffer: RingBufferConfig = field(default_factory=RingBufferConfig)
     web_search: WebSearchConfig = field(default_factory=WebSearchConfig)
     knowledge_base: KnowledgeBaseConfig = field(default_factory=KnowledgeBaseConfig)
     mcp_servers: List[MCPServerConfig] = field(default_factory=list)
@@ -192,6 +217,7 @@ def load_config(config_path: Optional[Path | str] = None) -> AppConfig:
         overlay = OverlayConfig(**merged.get("overlay", {}))
         conversation = ConversationConfig(**merged.get("conversation", {}))
         typography = TypographyConfig(**merged.get("typography", {}))
+        ring_buffer = RingBufferConfig(**merged.get("ring_buffer", {}))
         web_search = WebSearchConfig(**merged.get("web_search", {}))
         knowledge_base = KnowledgeBaseConfig(**merged.get("knowledge_base", {}))
 
@@ -207,6 +233,7 @@ def load_config(config_path: Optional[Path | str] = None) -> AppConfig:
             conversation=conversation,
             system_prompt=merged.get("system_prompt", AppConfig().system_prompt),
             typography=typography,
+            ring_buffer=ring_buffer,
             web_search=web_search,
             knowledge_base=knowledge_base,
             mcp_servers=mcp_servers,

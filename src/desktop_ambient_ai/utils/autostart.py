@@ -36,7 +36,11 @@ def setup_autostart() -> bool:
         vbs_path = startup_dir / "vi.si.on.vbs"
         # Determine best execution target: prefer pythonw.exe for silent, windowless launch
         pythonw = Path(py_exec).with_name("pythonw.exe")
-        uv_bin = shutil.which("uv")
+        try:
+            uv_bin = shutil.which("uv")
+        except AttributeError:
+            # Python 3.14's shutil.which checks _winapi when sys.platform is monkeypatched on POSIX tests
+            uv_bin = None
 
         if pythonw.exists():
             exec_target = f'""{pythonw}"" -m desktop_ambient_ai.main'

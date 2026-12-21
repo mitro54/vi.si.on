@@ -5,40 +5,24 @@ Main Application Entry Point and Lifecycle Supervisor with IPC Single-Instance S
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 import signal
 import sys
-from pathlib import Path
-
-# Ensure Qt handles Linux/Wayland/WSL2 display servers gracefully
-if sys.platform.startswith("linux"):
-    if "QT_QPA_PLATFORM" not in os.environ:
-        if os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
-            os.environ["QT_QPA_PLATFORM"] = "wayland;xcb"
-        else:
-            os.environ["QT_QPA_PLATFORM"] = "xcb;wayland"
-
-from PyQt6.QtCore import QByteArray, QDataStream, QIODevice, QTimer
-from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtWidgets import QApplication
+import threading
 
 from .config import AppConfig, load_config
-from .llm.provider_factory import create_llm_worker
-from .orchestrator import Orchestrator
-from .storage.conversation_store import ConversationStore
-from .tools.knowledge_base import KnowledgeBase
-from .tools.mcp_bridge import MCPBridge
-from .tools.tool_registry import ToolRegistry
-from .tools.web_search import SearXNGSearch
-from .ui.setup_wizard import SetupWizard
-from .ui.tray import SystemTrayManager
+from .human_adapter import VisionOrganAdapter
+from .utils.environment import detect_display_mode, has_graphical_display
+from .vision.ring_buffer import RollingVideoBuffer
 
 IPC_SERVER_NAME = "vi_si_on_ipc_server"
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="vi.si.on — Ambient Desktop AI Overlay")
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="vi.si.on — Ambient Desktop AI Overlay (GUI & Headless)")
     parser.add_argument("--config", type=str, help="Custom configuration JSON path", default=None)
+    parser.add_argument("--headless", action="store_true", help="Force headless vision organ mode (no PyQt6 GUI)")
     parser.add_argument("--wizard", "--reset-setup", action="store_true", help="Launch interactive setup wizard")
     parser.add_argument("--quick", action="store_true", help="Trigger quick query modal")
     parser.add_argument("--conversation", action="store_true", help="Trigger active conversation modal")
@@ -50,11 +34,50 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--setup-shortcuts", action="store_true", help="Configure native GNOME/Ubuntu desktop shortcuts")
     parser.add_argument("--remove-shortcuts", action="store_true", help="Remove native GNOME/Ubuntu desktop shortcuts")
     parser.add_argument("--quit", action="store_true", help="Stop running ambient daemon instance")
-    return parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def _run_headless_daemon(config: AppConfig) -> int:
+    """Run `vi.si.on` cleanly in zero-Qt headless mode (reports `display_mode=headless` to `hu.ma.n`)."""
+    ring = RollingVideoBuffer(config.ring_buffer)
+    adapter = VisionOrganAdapter(display_mode="headless", ring_buffer=ring)
+    print("[vi.si.on] No graphical display detected (or --headless set); running in headless vision organ mode.")
+
+    async def _serve() -> None:
+        await adapter.start_background()
+        try:
+            while True:
+                await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            pass
+        finally:
+            await adapter.stop_background()
+
+    try:
+        asyncio.run(_serve())
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def _start_adapter_thread(adapter: VisionOrganAdapter) -> tuple[threading.Thread, asyncio.AbstractEventLoop]:
+    """Run the zero-config `hu.ma.n` auto-attach adapter on a lightweight background asyncio thread."""
+    loop = asyncio.new_event_loop()
+
+    def _runner() -> None:
+        asyncio.set_event_loop(loop)
+        loop.create_task(adapter.start_background())
+        loop.run_forever()
+
+    thread = threading.Thread(target=_runner, name="vision-human-adapter", daemon=True)
+    thread.start()
+    return thread, loop
 
 
 def send_ipc_command(command: str) -> bool:
     """Sends command to an already running vi.si.on instance via local socket."""
+    from PyQt6.QtNetwork import QLocalSocket
+
     socket = QLocalSocket()
     socket.connectToServer(IPC_SERVER_NAME)
     if socket.waitForConnected(500):
@@ -102,12 +125,32 @@ def main() -> int:
     elif args.quit:
         command = "quit"
 
-    # Guard against headless Linux/SSH sessions without graphical display server
-    if sys.platform.startswith("linux"):
-        if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
-            print("[vi.si.on Error] No active graphical display server (DISPLAY/WAYLAND_DISPLAY) found.", file=sys.stderr)
-            print("vi.si.on requires an active desktop graphical environment (X11, Wayland, or WSLg) to render transparent ambient overlays.", file=sys.stderr)
-            return 1
+    # Auto-detect GUI vs. Headless BEFORE importing PyQt6
+    display_mode = detect_display_mode(force_headless=args.headless)
+    if not has_graphical_display(force_headless=args.headless):
+        config = load_config(args.config)
+        return _run_headless_daemon(config)
+
+    # Ensure Qt handles Linux/Wayland/WSL2 display servers gracefully
+    if sys.platform.startswith("linux") and "QT_QPA_PLATFORM" not in os.environ:
+        if display_mode in ("wayland", "wsl2_wslg"):
+            os.environ["QT_QPA_PLATFORM"] = "wayland;xcb"
+        else:
+            os.environ["QT_QPA_PLATFORM"] = "xcb;wayland"
+
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtNetwork import QLocalServer
+    from PyQt6.QtWidgets import QApplication
+
+    from .llm.provider_factory import create_llm_worker
+    from .orchestrator import Orchestrator
+    from .storage.conversation_store import ConversationStore
+    from .tools.knowledge_base import KnowledgeBase
+    from .tools.mcp_bridge import MCPBridge
+    from .tools.tool_registry import ToolRegistry
+    from .tools.web_search import SearXNGSearch
+    from .ui.setup_wizard import SetupWizard
+    from .ui.tray import SystemTrayManager
 
     # Initialize Qt Application
     app = QApplication(sys.argv)
@@ -156,6 +199,11 @@ def main() -> int:
         tool_registry=tool_registry,
         knowledge_base=knowledge_base,
     )
+
+    # Zero-config `hu.ma.n` Organ Protocol auto-attach (stays quietly standalone if no Body is active)
+    ring_buffer = RollingVideoBuffer(config.ring_buffer)
+    human_adapter = VisionOrganAdapter(display_mode=display_mode, ring_buffer=ring_buffer)
+    _adapter_thread, adapter_loop = _start_adapter_thread(human_adapter)
 
     # Initialize System Tray
     tray_manager = SystemTrayManager()
@@ -223,8 +271,15 @@ def main() -> int:
     print("  • uv run vi.si.on --quit")
     print("=" * 60)
 
-    # 4. Cleanup on Application Exit: Unload Ollama model from GPU/VRAM
+    # 4. Cleanup on Application Exit: Detach from hu.ma.n & unload Ollama model from GPU/VRAM
     def _cleanup_on_quit():
+        try:
+            fut = asyncio.run_coroutine_threadsafe(human_adapter.stop_background(), adapter_loop)
+            fut.result(timeout=2.0)
+        except Exception:
+            pass
+        adapter_loop.call_soon_threadsafe(adapter_loop.stop)
+
         if knowledge_base:
             knowledge_base.stop_watcher()
 
