@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import platform
@@ -123,6 +124,7 @@ class VisionOrganAdapter:
         self.ghost_cursor = GhostCursorState()
         self.last_proprioception: Optional[Dict[str, Any]] = None
         self._loop_task: Optional[asyncio.Task[None]] = None
+        self._rpc_task: Optional[asyncio.Task[None]] = None
         self._stop_event = asyncio.Event()
 
     @property
@@ -213,6 +215,43 @@ class VisionOrganAdapter:
         seconds: float = 30.0,
     ) -> Dict[str, Any]:
         return build_what_happened_payload(self.ring_buffer, question=question, seconds=seconds)
+
+    async def dispatch_capability(self, capability: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Dispatch live RPC capability requests from `hu.ma.n`."""
+        if capability == "vision.ring_buffer":
+            op = str(payload.get("op", "what_happened"))
+            if op == "stats":
+                return {"ok": True, **self.ring_buffer.stats()}
+            return {
+                "ok": True,
+                **self.what_just_happened_payload(
+                    question=str(payload.get("question", "What just happened on my screen?")),
+                    seconds=float(payload.get("seconds", 30.0)),
+                ),
+            }
+        if capability == "vision.ghost_cursor":
+            st = self.update_ghost_cursor(
+                visible=bool(payload.get("visible", True)),
+                x=int(payload.get("x", 0)),
+                y=int(payload.get("y", 0)),
+                label=str(payload.get("label", "hu.ma.n")),
+                target_rect=payload.get("target_rect"),
+            )
+            return {
+                "ok": True,
+                "visible": st.visible,
+                "x": st.x,
+                "y": st.y,
+                "label": st.label,
+                "headless": self.is_headless,
+            }
+        if capability == "vision.screenshot":
+            return {
+                "ok": True,
+                "display_mode": self.display_mode,
+                "ring_stats": self.ring_buffer.stats(),
+            }
+        raise ValueError(f"Unsupported capability '{capability}' on {self.organ_id}.")
 
     def _build_client(self) -> Optional[httpx.AsyncClient]:
         token = self._bus_token if self._bus_token is not None else _read_local_bus_token()
@@ -329,6 +368,69 @@ class VisionOrganAdapter:
                     await client.post(f"/v1/organs/{self.organ_id}/detach", json={"reason": reason})
         self._reset_to_standalone()
 
+    async def _rpc_loop(self) -> None:
+        """Maintain a live bidirectional WebSocket RPC channel to `hu.ma.n` if `websockets` is available."""
+        try:
+            from websockets.asyncio.client import connect, unix_connect
+        except ImportError:
+            return
+
+        while not self._stop_event.is_set():
+            token = self._bus_token if self._bus_token is not None else _read_local_bus_token()
+            headers = {"X-Human-Bus-Token": token} if token else {}
+            explicit_url = (self._http_url or os.environ.get("HUMAN_BODY_URL", "")).strip()
+            sock = self._socket_path or _default_socket_path()
+
+            try:
+                if not explicit_url and platform.system() != "Windows" and sock.exists():
+                    cm = unix_connect(
+                        str(sock),
+                        uri=f"ws://human.local/v1/organs/{self.organ_id}/rpc",
+                        additional_headers=headers,
+                    )
+                else:
+                    base = (explicit_url or "http://127.0.0.1:7700").rstrip("/")
+                    ws_base = base.replace("https://", "wss://").replace("http://", "ws://")
+                    cm = connect(
+                        f"{ws_base}/v1/organs/{self.organ_id}/rpc",
+                        additional_headers=headers,
+                    )
+
+                async with cm as ws:
+                    async for raw in ws:
+                        msg = json.loads(raw)
+                        if msg.get("type") != "rpc_call":
+                            continue
+                        call_id = str(msg.get("call_id", ""))
+                        cap = str(msg.get("capability", ""))
+                        payload = msg.get("payload") or {}
+                        try:
+                            out = await self.dispatch_capability(cap, payload)
+                            resp = {
+                                "type": "rpc_result",
+                                "call_id": call_id,
+                                "ok": bool(out.get("ok", True)),
+                                "output": out,
+                                "error": str(out.get("error", "")),
+                                "tainted_output": False,
+                            }
+                        except Exception as exc:  # noqa: BLE001
+                            resp = {
+                                "type": "rpc_result",
+                                "call_id": call_id,
+                                "ok": False,
+                                "output": {},
+                                "error": str(exc),
+                                "tainted_output": False,
+                            }
+                        await ws.send(json.dumps(resp))
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                pass
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop_event.wait(), timeout=2.0)
+
     async def start_background(self) -> None:
         if os.environ.get("HUMAN_DISABLE_AUTO_ATTACH", "").strip().lower() in ("1", "true", "yes"):
             return
@@ -336,14 +438,17 @@ class VisionOrganAdapter:
             return
         self._stop_event.clear()
         self._loop_task = asyncio.create_task(self._lifecycle_loop(), name=f"vision-{self.organ_id}")
+        self._rpc_task = asyncio.create_task(self._rpc_loop(), name=f"vision-rpc-{self.organ_id}")
 
     async def stop_background(self) -> None:
         self._stop_event.set()
-        if self._loop_task is not None:
-            self._loop_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._loop_task
-            self._loop_task = None
+        for t in (self._rpc_task, self._loop_task):
+            if t is not None:
+                t.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await t
+        self._rpc_task = None
+        self._loop_task = None
         await self.detach(reason="vision_stop")
 
     async def _lifecycle_loop(self) -> None:
