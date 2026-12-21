@@ -1,5 +1,6 @@
 # vi.si.on Overlay
 
+[![CI](https://github.com/mitro54/vi.si.on/actions/workflows/ci.yml/badge.svg)](https://github.com/mitro54/vi.si.on/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![PyQt6](https://img.shields.io/badge/GUI-PyQt6-green.svg)](https://riverbankcomputing.com/software/pyqt/)
 [![Ollama](https://img.shields.io/badge/Local%20LLM-Ollama-purple.svg)](https://ollama.com/)

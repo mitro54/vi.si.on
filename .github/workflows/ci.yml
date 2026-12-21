@@ -13,8 +13,8 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.2
       - name: Install dependencies
-        run: uv sync
-      - name: Run Offscreen Tests
+        run: uv sync --all-groups
+      - name: Run Offscreen PyQt6 & Headless Tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: uv run pytest -v
