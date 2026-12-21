@@ -5,9 +5,14 @@
 [![Ollama](https://img.shields.io/badge/Local%20LLM-Ollama-purple.svg)](https://ollama.com/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-An ambient, non-intrusive, transparent desktop AI assistant for **Windows**, **Linux** (Ubuntu / Wayland / X11), and **macOS**. Will eventually bring a version of this that adapts to br.ai.n.
+An ambient, transparent desktop AI overlay for **Windows**, **Linux** (Ubuntu / Wayland / X11 / headless), and **macOS**.
 
-**vi.si.on** captures user queries via system-wide hotkeys, performs real-time visual clutter analysis to locate open screen space, computes ambient contrast schemes across mixed-DPI displays, and streams responses from local LLMs (via [Ollama](https://ollama.com)) or cloud backends (via [LiteLLM](https://github.com/BerriAI/litellm)).
+**vi.si.on** works completely standalone with local LLMs (via [Ollama](https://ollama.com)), cloud backends (via [LiteLLM](https://github.com/BerriAI/litellm)), or **`br.ai.n`** (`type = "brain"`), and automatically attaches to **`hu.ma.n`** when present on your machine (falling back cleanly to headless mode with zero Qt imports on servers).
+
+### Additional Capabilities (`br.ai.n` & `hu.ma.n` Integration)
+- **Auto GUI/Headless Detection:** Automatically skips PyQt6 on headless Linux servers and lets `hu.ma.n` route output to voice/Telegram/CLI instead.
+- **RAM Rolling Video Buffer (`vision/ring_buffer.py`):** Visual-diff deduplicated, memory-capped (default 25 MiB, zero SSD writes) screen history with automatic privacy masking and GPU-load pausing so you can ask *"What just happened?"* after an error popup disappears.
+- **Translucent Ghost Cursor Overlay (`ui/ghost_cursor.py`):** Click-through cyan pointer and target highlight box showing where `h.an.ds` is acting on your desktop without stealing focus or moving your physical mouse.
 
 ---
 
