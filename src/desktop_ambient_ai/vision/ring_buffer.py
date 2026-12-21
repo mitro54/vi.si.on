@@ -256,14 +256,22 @@ def build_what_happened_payload(
     }
 
 
+def _empty_title() -> str:
+    return ""
+
+
+def _not_fullscreen() -> bool:
+    return False
+
+
 @dataclass
 class BackgroundRingRecorder:
     """Optional low-CPU background sampler feeding `RollingVideoBuffer` on a timer."""
 
     ring_buffer: RollingVideoBuffer
     capture_fn: Callable[[], Optional[Any]]
-    window_title_fn: Callable[[], str] = field(default=lambda: (lambda: ""))
-    is_fullscreen_fn: Callable[[], bool] = field(default=lambda: (lambda: False))
+    window_title_fn: Callable[[], str] = _empty_title
+    is_fullscreen_fn: Callable[[], bool] = _not_fullscreen
     _stop: threading.Event = field(default_factory=threading.Event, init=False)
     _thread: Optional[threading.Thread] = field(default=None, init=False)
 

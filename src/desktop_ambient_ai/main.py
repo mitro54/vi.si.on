@@ -14,7 +14,7 @@ import threading
 from .config import AppConfig, load_config
 from .human_adapter import VisionOrganAdapter
 from .utils.environment import detect_display_mode, has_graphical_display
-from .vision.ring_buffer import RollingVideoBuffer
+from .vision.ring_buffer import BackgroundRingRecorder, RollingVideoBuffer
 
 IPC_SERVER_NAME = "vi_si_on_ipc_server"
 
@@ -149,6 +149,7 @@ def main() -> int:
     from .tools.mcp_bridge import MCPBridge
     from .tools.tool_registry import ToolRegistry
     from .tools.web_search import SearXNGSearch
+    from .ui.ghost_cursor import GhostCursorBridge, GhostCursorOverlay
     from .ui.setup_wizard import SetupWizard
     from .ui.tray import SystemTrayManager
 
@@ -200,10 +201,41 @@ def main() -> int:
         knowledge_base=knowledge_base,
     )
 
-    # Zero-config `hu.ma.n` Organ Protocol auto-attach (stays quietly standalone if no Body is active)
+    # Zero-config `hu.ma.n` Organ Protocol auto-attach + translucent Ghost Cursor + RAM ring recorder
     ring_buffer = RollingVideoBuffer(config.ring_buffer)
-    human_adapter = VisionOrganAdapter(display_mode=display_mode, ring_buffer=ring_buffer)
+    ghost_overlay = GhostCursorOverlay()
+    ghost_bridge = GhostCursorBridge(app)
+    ghost_bridge.state_changed.connect(ghost_overlay.apply_state)
+
+    human_adapter = VisionOrganAdapter(
+        display_mode=display_mode,
+        ring_buffer=ring_buffer,
+        on_ghost_cursor=ghost_bridge.state_changed.emit,
+    )
     _adapter_thread, adapter_loop = _start_adapter_thread(human_adapter)
+
+    # Low-CPU non-interactive RAM ring recorder (auto-yields on heavy GPU / gaming load)
+    ring_recorder: BackgroundRingRecorder | None = None
+    if config.ring_buffer.enabled:
+        def _capture_ring_frame():
+            try:
+                import mss
+                import numpy as np
+
+                with mss.mss() as sct:
+                    if len(sct.monitors) < 2:
+                        return None
+                    raw = sct.grab(sct.monitors[1])
+                    arr = np.asarray(raw)
+                    return arr[:, :, :3]  # BGRA -> BGR
+            except Exception:
+                return None
+
+        ring_recorder = BackgroundRingRecorder(
+            ring_buffer=ring_buffer,
+            capture_fn=_capture_ring_frame,
+        )
+        ring_recorder.start()
 
     # Initialize System Tray
     tray_manager = SystemTrayManager()
@@ -273,6 +305,9 @@ def main() -> int:
 
     # 4. Cleanup on Application Exit: Detach from hu.ma.n & unload Ollama model from GPU/VRAM
     def _cleanup_on_quit():
+        if ring_recorder is not None:
+            ring_recorder.stop()
+        ghost_overlay.hide()
         try:
             fut = asyncio.run_coroutine_threadsafe(human_adapter.stop_background(), adapter_loop)
             fut.result(timeout=2.0)
