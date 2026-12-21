@@ -156,16 +156,24 @@ class OverlayView(QWidget):
         self.content_edit.clear()
 
         # Fade in
-        self.setWindowOpacity(0.0)
+        is_wayland = False
+        app = QGuiApplication.instance()
+        if app and app.platformName() == "wayland":
+            is_wayland = True
+
+        if not is_wayland:
+            self.setWindowOpacity(0.0)
+
         self.show()
         self.raise_()
 
-        self._fade_anim = QPropertyAnimation(self, b"windowOpacity")
-        self._fade_anim.setDuration(220)
-        self._fade_anim.setStartValue(0.0)
-        self._fade_anim.setEndValue(1.0)
-        self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._fade_anim.start()
+        if not is_wayland:
+            self._fade_anim = QPropertyAnimation(self, b"windowOpacity")
+            self._fade_anim.setDuration(220)
+            self._fade_anim.setStartValue(0.0)
+            self._fade_anim.setEndValue(1.0)
+            self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._fade_anim.start()
 
     def append_token(self, token: str) -> None:
         """Appends streaming token, renders markdown, and computes adaptive font downsizing."""
@@ -252,9 +260,20 @@ class OverlayView(QWidget):
         else:
             super().wheelEvent(event)
 
+    def keyPressEvent(self, event) -> None:
+        """Intercepts Escape key on window root."""
+        if event.key() == Qt.Key.Key_Escape:
+            event.accept()
+            self.dismiss_smoothly()
+        else:
+            super().keyPressEvent(event)
+
     def eventFilter(self, watched, event: QEvent) -> bool:
-        """Intercepts viewport events to ensure scroll wheel always rolls text and pauses timer."""
-        if event.type() == QEvent.Type.Wheel:
+        """Intercepts viewport events to ensure scroll wheel always rolls text, Esc key closes overlay, and pauses timer."""
+        if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+            self.dismiss_smoothly()
+            return True
+        elif event.type() == QEvent.Type.Wheel:
             delta = event.angleDelta().y()
             if delta != 0:
                 dy = 1 if delta > 0 else -1
@@ -286,7 +305,12 @@ class OverlayView(QWidget):
     def dismiss_smoothly(self) -> None:
         """Performs smooth fade-out animation and hides window."""
         self._auto_close_timer.stop()
-        if self.isVisible() and self.windowOpacity() > 0.0:
+        is_wayland = False
+        app = QGuiApplication.instance()
+        if app and app.platformName() == "wayland":
+            is_wayland = True
+
+        if not is_wayland and self.isVisible() and self.windowOpacity() > 0.0:
             self._fade_anim = QPropertyAnimation(self, b"windowOpacity")
             self._fade_anim.setDuration(200)
             self._fade_anim.setStartValue(self.windowOpacity())
@@ -297,6 +321,10 @@ class OverlayView(QWidget):
         else:
             self.hide()
             self.dismissed.emit()
+
+    def _on_fade_finished(self) -> None:
+        self.hide()
+        self.dismissed.emit()
 
     def _on_fade_finished(self) -> None:
         self.hide()

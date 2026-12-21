@@ -6,10 +6,13 @@ Maintains exact 1:1 pixel-perfect desktop resolution across mixed-DPI multi-moni
 from __future__ import annotations
 
 import base64
+import sys
+import time
 from typing import Optional
 
+import numpy as np
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QPoint, QRect, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QWidget
 
 from ..vision.capture import ScreenCapture
@@ -39,21 +42,30 @@ class ScreenSnipper(QWidget):
         self._virtual_rect = QRect()
 
     def start_selection(self) -> None:
-        """Positions transparent canvas across all monitors with zero zoom or DPI distortion."""
+        """Starts region selection using native Freedesktop Interactive Portal on Linux, or Qt Overlay on Win/Mac."""
+        if sys.platform.startswith("linux"):
+            res = self.capture_engine.capture_interactive_region()
+            if res:
+                png_bytes, b64_png, img_bgr = res
+                h, w = img_bgr.shape[:2]
+                self.region_selected.emit(png_bytes, b64_png, None, QRect(0, 0, w, h))
+            else:
+                self.cancelled.emit()
+            return
+
+        # On Windows and macOS: Continue using native Qt transparent window overlay
+        from PyQt6.QtGui import QCursor
         screens = QGuiApplication.screens()
         if not screens:
             self.cancelled.emit()
             return
 
-        min_x = min(s.geometry().left() for s in screens)
-        min_y = min(s.geometry().top() for s in screens)
-        max_x = max(s.geometry().right() for s in screens)
-        max_y = max(s.geometry().bottom() for s in screens)
-        vw = max_x - min_x + 1
-        vh = max_y - min_y + 1
-        self._virtual_rect = QRect(min_x, min_y, vw, vh)
+        cursor_pt = QCursor.pos()
+        target_screen = QGuiApplication.screenAt(cursor_pt) or QGuiApplication.primaryScreen()
+        self._target_screen = target_screen
+        geo = target_screen.geometry()
+        self.setGeometry(geo)
 
-        self.setGeometry(self._virtual_rect)
         self._start_pos = None
         self._current_pos = None
         self._is_selecting = False
@@ -102,28 +114,98 @@ class ScreenSnipper(QWidget):
         # Hide overlay BEFORE capturing the screen so the overlay itself is not visible in the snip
         self.hide()
         QApplication.processEvents()
+        time.sleep(0.08)
+        QApplication.processEvents()
 
         if sel_rect.width() < 12 or sel_rect.height() < 12:
             self.cancelled.emit()
             return
 
-        # Map local widget coordinate to global desktop space
-        global_top_left = self.mapToGlobal(sel_rect.topLeft())
-        global_sel_rect = QRect(global_top_left, sel_rect.size())
-
-        # Determine target screen based on selection center
-        center = global_sel_rect.center()
-        target_screen = QGuiApplication.screenAt(center) or QGuiApplication.primaryScreen()
+        target_screen = getattr(self, "_target_screen", None) or QGuiApplication.primaryScreen()
         geo = target_screen.geometry()
+        dpr = float(target_screen.devicePixelRatio()) or 1.0
 
-        local_x = global_sel_rect.x() - geo.x()
-        local_y = global_sel_rect.y() - geo.y()
-        local_w = global_sel_rect.width()
-        local_h = global_sel_rect.height()
+        # Map local widget coordinate on target_screen to global desktop space
+        global_sel_rect = QRect(
+            geo.left() + sel_rect.x(),
+            geo.top() + sel_rect.y(),
+            sel_rect.width(),
+            sel_rect.height(),
+        )
 
-        # Native hardware screen grab with 100% native resolution
-        cropped_pixmap = target_screen.grabWindow(0, local_x, local_y, local_w, local_h)
-        if cropped_pixmap.isNull():
+        # Try Qt native screen grab first
+        cropped_pixmap = target_screen.grabWindow(
+            0,
+            sel_rect.x(),
+            sel_rect.y(),
+            sel_rect.width(),
+            sel_rect.height(),
+        )
+
+        # On Wayland, grabWindow(0) returns a null pixmap. Fallback to ScreenCapture portal engine.
+        if cropped_pixmap.isNull() or cropped_pixmap.width() == 0:
+            try:
+                full_img = self.capture_engine._capture_via_portal()
+                if full_img is not None and full_img.max() > 0:
+                    fh, fw = full_img.shape[:2]
+                    screens = sorted(QGuiApplication.screens(), key=lambda s: s.geometry().left())
+
+                    vw_total = sum(s.geometry().width() for s in screens)
+                    vh_max = max(s.geometry().height() for s in screens)
+
+                    accum_x = 0
+                    matched_info = None
+                    for idx, s in enumerate(screens):
+                        s_geo = s.geometry()
+                        sw = (fw - accum_x) if (idx == len(screens) - 1) else int(fw * (s_geo.width() / vw_total))
+                        sh = fh
+
+                        scale_x = sw / s_geo.width() if s_geo.width() > 0 else 1.0
+                        scale_y = sh / s_geo.height() if s_geo.height() > 0 else 1.0
+
+                        if s == target_screen:
+                            matched_info = {
+                                "geo": s_geo,
+                                "img_x": accum_x,
+                                "img_y": 0,
+                                "img_w": sw,
+                                "img_h": sh,
+                                "scale_x": scale_x,
+                                "scale_y": scale_y,
+                            }
+                            break
+                        accum_x += sw
+
+                    if not matched_info and screens:
+                        s_geo = target_screen.geometry()
+                        matched_info = {
+                            "geo": s_geo,
+                            "img_x": 0,
+                            "img_y": 0,
+                            "img_w": fw,
+                            "img_h": fh,
+                            "scale_x": fw / s_geo.width() if s_geo.width() > 0 else 1.0,
+                            "scale_y": fh / s_geo.height() if s_geo.height() > 0 else 1.0,
+                        }
+
+                    rel_x = global_sel_rect.x() - matched_info["geo"].left()
+                    rel_y = global_sel_rect.y() - matched_info["geo"].top()
+
+                    phys_x = max(0, min(matched_info["img_x"] + int(rel_x * matched_info["scale_x"]), fw - 10))
+                    phys_y = max(0, min(matched_info["img_y"] + int(rel_y * matched_info["scale_y"]), fh - 10))
+                    phys_w = max(1, min(int(global_sel_rect.width() * matched_info["scale_x"]), fw - phys_x))
+                    phys_h = max(1, min(int(global_sel_rect.height() * matched_info["scale_y"]), fh - phys_y))
+
+                    crop_bgr = full_img[phys_y : phys_y + phys_h, phys_x : phys_x + phys_w]
+                    if crop_bgr.size > 0 and crop_bgr.max() > 0:
+                        rgb = crop_bgr[:, :, ::-1].copy()
+                        ch, cw, _ = rgb.shape
+                        qimg = QImage(rgb.data, cw, ch, cw * 3, QImage.Format.Format_RGB888)
+                        cropped_pixmap = QPixmap.fromImage(qimg)
+            except Exception as e:
+                print(f"[ScreenSnipper] Real screen capture fallback failed: {e}")
+
+        if cropped_pixmap.isNull() or cropped_pixmap.width() == 0:
             self.cancelled.emit()
             return
 
@@ -141,23 +223,14 @@ class ScreenSnipper(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        # 1. Fill entire canvas with translucent dim curtain
-        curtain_color = QColor(0, 0, 0, 95)
-        painter.fillRect(self.rect(), curtain_color)
-
-        # 2. If dragging: clear cutout to reveal the 100% native crisp desktop underneath
+        # 1. If dragging: draw glowing selection border with butter-smooth 144 FPS rendering
         if self._start_pos and self._current_pos:
             sel_rect = QRect(self._start_pos, self._current_pos).normalized()
-
-            # Punch clear hole through dim curtain
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
-            painter.fillRect(sel_rect, Qt.GlobalColor.transparent)
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
 
             # Glowing neon border
             border_pen = QPen(QColor(56, 189, 248, 255), 2)
             painter.setPen(border_pen)
-            painter.setBrush(QColor(56, 189, 248, 15))
+            painter.setBrush(QColor(56, 189, 248, 20))
             painter.drawRect(sel_rect)
 
             # Corner accents

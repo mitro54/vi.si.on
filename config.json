@@ -33,14 +33,14 @@
     "auto_close": "timer",
     "auto_close_seconds": 15,
     "screen_target": "same_screen",
-    "prompt_placement": "center",
+    "prompt_placement": "cursor",
     "answer_placement": "clearest_area",
     "prefer_alternate_monitor": false,
     "prompt_clutter_avoidance": true,
     "prompt_fallback": "cursor"
   },
   "conversation": {
-    "promotion_timeout_seconds": 3,
+    "promotion_timeout_seconds": 5,
     "persist_to_disk": true
   },
   "system_prompt": "You are a precise, context-aware desktop assistant. Provide direct, accurate, and well-structured answers. Use code blocks for code. Prioritize correctness. When information may be outdated, indicate this. Format for quick scanning: bullets, bold key terms, concise headers.",
@@ -63,5 +63,5 @@
   },
   "mcp_servers": [],
   "edge_density_fallback_threshold": 0.35,
-  "setup_complete": false
+  "setup_complete": true
 }

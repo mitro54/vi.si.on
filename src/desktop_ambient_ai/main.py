@@ -10,11 +10,13 @@ import signal
 import sys
 from pathlib import Path
 
-# Ensure Qt handles Linux/WSL2 display servers gracefully
+# Ensure Qt handles Linux/Wayland/WSL2 display servers gracefully
 if sys.platform.startswith("linux"):
     if "QT_QPA_PLATFORM" not in os.environ:
-        # Prefer xcb in WSLg / X11 to avoid wl_display connection failures
-        os.environ["QT_QPA_PLATFORM"] = "xcb;wayland"
+        if os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
+            os.environ["QT_QPA_PLATFORM"] = "wayland;xcb"
+        else:
+            os.environ["QT_QPA_PLATFORM"] = "xcb;wayland"
 
 from PyQt6.QtCore import QByteArray, QDataStream, QIODevice, QTimer
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket

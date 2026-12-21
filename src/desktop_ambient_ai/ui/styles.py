@@ -228,21 +228,15 @@ def generate_picker_qss() -> str:
 def generate_wizard_qss() -> str:
     """Generates modern dark-themed stylesheet for the Setup Wizard."""
     return """
-    QWizard {
+    QWizard, QWizardPage {
         background-color: #0B1120;
         color: #F8FAFC;
         font-family: 'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
     }
 
-    QWizardPage {
+    QScrollArea, QScrollArea > QWidget, QScrollArea #qt_scrollarea_viewport {
         background-color: #0B1120;
-        color: #F8FAFC;
-    }
-
-    QWidget {
-        background-color: transparent;
-        color: #F8FAFC;
-        font-family: 'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+        border: none;
     }
 
     QLabel {

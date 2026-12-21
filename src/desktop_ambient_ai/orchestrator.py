@@ -8,11 +8,10 @@ import sys
 import threading
 import time
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from PyQt6.QtCore import QObject, QPoint, QRect, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QApplication
 
 from .config import AppConfig
@@ -108,6 +107,7 @@ class Orchestrator(QObject):
         self.input_modal.query_submitted.connect(self.on_query_submitted)
         self.input_modal.dismissed.connect(self.on_input_dismissed)
         self.input_modal.cycle_conv_requested.connect(self.cycle_conversation)
+        self.input_modal.screen_resolved.connect(self._on_modal_screen_resolved)
 
         # Overlay events
         self.overlay_view.dismissed.connect(self.on_overlay_dismissed)
@@ -151,10 +151,21 @@ class Orchestrator(QObject):
         except Exception as e:
             print(f"[Orchestrator] Global input hook initialization failed: {e}", file=sys.stderr)
 
-    def _get_target_monitor(self) -> MonitorInfo:
-        """Determines target monitor based on screen_target preference."""
+    def _get_cursor_pos(self) -> Optional[Tuple[int, int]]:
+        """Returns current cursor position in Qt logical coordinates (Wayland-safe)."""
+        return self.capture.get_cursor_position()
+
+    def _get_target_monitor(self) -> Optional[MonitorInfo]:
+        """Determines target monitor based on screen_target preference.
+
+        Uses focused-window / cursor detection on Windows/macOS/X11.
+        Returns None on Wayland if unresolvable before window show.
+        """
         all_monitors = self.capture.get_all_monitors()
-        focused_monitor = self.capture.get_focused_window_monitor()
+        active_monitor = self.capture.get_focused_window_monitor()
+
+        if not active_monitor:
+            return None
 
         use_alternate = (
             self.config.overlay.screen_target == "alternate_screen"
@@ -162,9 +173,16 @@ class Orchestrator(QObject):
         )
 
         if len(all_monitors) > 1 and use_alternate:
-            alternates = [m for m in all_monitors if m.index != focused_monitor.index]
-            return alternates[0] if alternates else focused_monitor
-        return focused_monitor
+            alternates = [m for m in all_monitors if m.index != active_monitor.index]
+            return alternates[0] if alternates else active_monitor
+        return active_monitor
+
+    @pyqtSlot(object)
+    def _on_modal_screen_resolved(self, qscreen: Any) -> None:
+        """Triggered on Wayland when input modal resolves its assigned active screen."""
+        target_mon = self.capture.get_monitor_for_screen(qscreen)
+        self._active_prompt_monitor = target_mon
+        self._active_prompt_rect = self.input_modal.geometry()
 
     def _show_input_prompt(
         self,
@@ -184,88 +202,49 @@ class Orchestrator(QObject):
         # Determine prompt coordinates and adaptive contrast theme
         modal_w, modal_h = self.input_modal.width(), self.input_modal.height()
         placement = self.config.overlay.prompt_placement
-
         use_clutter_avoidance = getattr(self.config.overlay, "prompt_clutter_avoidance", True)
 
         theme = None
         chosen_pos: Optional[QPoint] = None
 
-        if exact_pos:
-            chosen_pos = exact_pos
-            try:
-                frame = self.capture.capture_monitor(target_mon)
-                dpr = float(target_mon.dpr) if hasattr(target_mon, "dpr") and target_mon.dpr else 1.0
-                rel_x = max(0, int((exact_pos.x() - target_mon.left) * dpr))
-                rel_y = max(0, int((exact_pos.y() - target_mon.top) * dpr))
-                rel_w = int(modal_w * dpr)
-                rel_h = int(modal_h * dpr)
-                roi = frame[rel_y : rel_y + rel_h, rel_x : rel_x + rel_w]
-                theme = self.spatial_finder._compute_theme(roi, is_fallback=False)
-            except Exception:
-                pass
-        elif not use_clutter_avoidance:
-            # Strict user placement without spatial clutter shifting
-            if placement == "center" and target_mon:
-                target_x = target_mon.left + (target_mon.width - modal_w) // 2
-                target_y = target_mon.top + (target_mon.height - modal_h) // 2
+        if target_mon:
+            if exact_pos:
+                chosen_pos = exact_pos
             else:
-                try:
-                    from PyQt6.QtGui import QCursor
-                    c = QCursor.pos()
-                    target_x = c.x() - modal_w // 2
-                    target_y = c.y() - modal_h // 2
-                except Exception:
+                cursor_pos = self._get_cursor_pos()
+                if placement == "cursor" and cursor_pos:
+                    target_x = cursor_pos[0] - modal_w // 2
+                    target_y = cursor_pos[1] - modal_h // 2
+                elif placement == "clearest_area":
+                    win_rects = self.capture.get_all_window_rects(target_mon)
+                    dummy_frame = np.zeros((target_mon.physical_height or 1080, target_mon.physical_width or 1920, 3), dtype=np.uint8)
+                    spatial_res = self.spatial_finder.analyze(
+                        frame=dummy_frame,
+                        monitor=target_mon,
+                        desired_width=modal_w,
+                        desired_height=modal_h,
+                        cursor_pos=cursor_pos,
+                        window_rects=win_rects,
+                    )
+                    target_x = spatial_res.target_rect.x
+                    target_y = spatial_res.target_rect.y
+                else:
+                    # Default: "center"
                     target_x = target_mon.left + (target_mon.width - modal_w) // 2
                     target_y = target_mon.top + (target_mon.height - modal_h) // 2
-            margin = 24
-            clamped_x = max(target_mon.left + margin, min(target_x, target_mon.right - modal_w - margin))
-            clamped_y = max(target_mon.top + margin, min(target_y, target_mon.bottom - modal_h - margin))
-            chosen_pos = QPoint(clamped_x, clamped_y)
-            try:
-                frame = self.capture.capture_monitor(target_mon)
-                dpr = float(target_mon.dpr) if hasattr(target_mon, "dpr") and target_mon.dpr else 1.0
-                rel_x = max(0, int((clamped_x - target_mon.left) * dpr))
-                rel_y = max(0, int((clamped_y - target_mon.top) * dpr))
-                rel_w = int(modal_w * dpr)
-                rel_h = int(modal_h * dpr)
-                roi = frame[rel_y : rel_y + rel_h, rel_x : rel_x + rel_w]
-                theme = self.spatial_finder._compute_theme(roi, is_fallback=False)
-            except Exception:
-                pass
-        else:
-            try:
-                frame = self.capture.capture_monitor(target_mon)
-                cursor_pt = None
-                try:
-                    from PyQt6.QtGui import QCursor
-                    c = QCursor.pos()
-                    cursor_pt = (c.x(), c.y())
-                except Exception:
-                    pass
 
-                fallback_strat = getattr(self.config.overlay, "prompt_fallback", "cursor")
-                opt_x, opt_y, opt_theme = self.spatial_finder.find_prompt_position(
-                    frame=frame,
-                    monitor=target_mon,
-                    modal_w=modal_w,
-                    modal_h=modal_h,
-                    placement_pref=placement,
-                    fallback_pref=fallback_strat,
-                    cursor_pos=cursor_pt,
-                )
-                chosen_pos = QPoint(opt_x, opt_y)
-                theme = opt_theme
-            except Exception:
-                fallback_x = target_mon.left + (target_mon.width - modal_w) // 2
-                fallback_y = target_mon.top + (target_mon.height - modal_h) // 2
-                chosen_pos = QPoint(fallback_x, fallback_y)
+                margin = 24
+                clamped_x = max(target_mon.left + margin, min(target_x, target_mon.right - modal_w - margin))
+                clamped_y = max(target_mon.top + margin, min(target_y, target_mon.bottom - modal_h - margin))
+                chosen_pos = QPoint(clamped_x, clamped_y)
 
         self.input_modal.show_modal(
             monitor=target_mon,
             placement=placement,
-            theme=theme,
+            theme=None,
             clear_text=clear_text,
             exact_pos=chosen_pos,
+            cursor_pos=self._get_cursor_pos(),
         )
         self._active_prompt_rect = self.input_modal.geometry()
 
@@ -452,7 +431,7 @@ class Orchestrator(QObject):
     @pyqtSlot()
     def show_conversation_picker(self) -> None:
         """Displays conversation picker popup."""
-        self.conversation_picker.show_picker()
+        self.conversation_picker.show_picker(cursor_pos=self._get_cursor_pos())
 
     @pyqtSlot(str)
     def on_conversation_selected(self, conv_id: str) -> None:
@@ -506,20 +485,26 @@ class Orchestrator(QObject):
         attached_imgs = self.input_modal.get_attached_images()
         self.input_modal.detach_image()
 
-        # 1. Screen Capture: Lock strictly to the EXACT monitor where the prompt was displayed
-        target_monitor = self._active_prompt_monitor or self._get_target_monitor()
-        self._last_session_monitor = target_monitor
-        frame = self.capture.capture_monitor(target_monitor)
+        self._active_prompt_rect = self.input_modal.geometry()
+        target_monitor = self._active_prompt_monitor or self._get_target_monitor() or self.capture.get_primary_monitor()
+        if sys.platform.startswith("linux"):
+            frame = np.zeros((target_monitor.physical_height or 1080, target_monitor.physical_width or 1920, 3), dtype=np.uint8)
+        else:
+            frame = self.capture.capture_monitor(target_monitor)
 
         # Check exclusive fullscreen game safety
         if self.capture.is_exclusive_fullscreen():
             print("[Orchestrator] Exclusive fullscreen detected. Suppressing overlay to protect application.")
 
-        # 2. Run Spatial Analysis (on target monitor, aligning with prompt geometry)
+        # 2. Run Spatial Analysis (on target monitor, using flash-free window clutter bounds)
+        cursor_pos = self._get_cursor_pos()
+        window_rects = self.capture.get_all_window_rects(target_monitor)
         spatial = self.spatial_finder.analyze(
             frame=frame,
             monitor=target_monitor,
             prompt_rect=self._active_prompt_rect,
+            cursor_pos=cursor_pos,
+            window_rects=window_rects,
         )
 
         # 3. Prepare Overlay View

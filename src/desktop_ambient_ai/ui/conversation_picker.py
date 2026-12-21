@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QCursor, QGuiApplication, QKeyEvent
+from PyQt6.QtGui import QGuiApplication, QKeyEvent
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -60,7 +60,7 @@ class ConversationPicker(QWidget):
         self.list_widget.itemDoubleClicked.connect(self._on_item_chosen)
         layout.addWidget(self.list_widget)
 
-    def show_picker(self) -> None:
+    def show_picker(self, cursor_pos: Optional[tuple] = None) -> None:
         """Populates past conversations, positions popup, and highlights first item."""
         self._summaries = self.store.list_persistent(limit=15)
         self.list_widget.clear()
@@ -86,9 +86,17 @@ class ConversationPicker(QWidget):
 
             self.list_widget.setCurrentRow(0)
 
-        # Position at screen center
-        cursor_pos = QCursor.pos()
-        screen = QGuiApplication.screenAt(cursor_pos) or QGuiApplication.primaryScreen()
+        # Position at screen center (Wayland-safe: use cursor_pos parameter)
+        if cursor_pos:
+            screen = None
+            for s in QGuiApplication.screens():
+                geo = s.geometry()
+                if geo.contains(cursor_pos[0], cursor_pos[1]):
+                    screen = s
+                    break
+            screen = screen or QGuiApplication.primaryScreen()
+        else:
+            screen = QGuiApplication.primaryScreen()
         geo = screen.geometry() if screen else self.geometry()
         x = geo.left() + (geo.width() - self.width()) // 2
         y = geo.top() + (geo.height() - self.height()) // 2

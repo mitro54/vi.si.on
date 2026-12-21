@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any, List, Literal, Optional
 
 from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRect, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QCursor, QGuiApplication, QKeyEvent
+from PyQt6.QtGui import QGuiApplication, QKeyEvent
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -57,9 +57,15 @@ class PromptLineEdit(QLineEdit):
 
     alt_ocr_pressed = pyqtSignal()
     cycle_conv_requested = pyqtSignal(int)  # -1 for prev, +1 for next
+    escape_pressed = pyqtSignal()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         is_alt = bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
+
+        if event.key() == Qt.Key.Key_Escape:
+            event.accept()
+            self.escape_pressed.emit()
+            return
 
         # 1. Intercept Alt+1, Alt+2, Alt+3 so numbers are NEVER typed into prompt text
         if is_alt and event.key() in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3):
@@ -92,6 +98,7 @@ class InputModal(QWidget):
     dismissed = pyqtSignal()
     ocr_requested = pyqtSignal()
     cycle_conv_requested = pyqtSignal(int)  # -1 for prev, +1 for next
+    screen_resolved = pyqtSignal(object)  # (QScreen)
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -155,7 +162,13 @@ class InputModal(QWidget):
         self.input_edit.returnPressed.connect(self._on_submit)
         self.input_edit.alt_ocr_pressed.connect(self.ocr_requested.emit)
         self.input_edit.cycle_conv_requested.connect(self.cycle_conv_requested.emit)
+        self.input_edit.escape_pressed.connect(self.dismiss_modal)
         main_layout.addWidget(self.input_edit)
+
+    def dismiss_modal(self) -> None:
+        """Dismisses and hides modal prompt."""
+        self.hide()
+        self.dismissed.emit()
 
     def attach_image_snip(self, b64_png: str, width: int, height: int, is_vision_capable: bool = True) -> None:
         """Attaches a snipped screen image to the active prompt. Supports multiple images."""
@@ -247,46 +260,69 @@ class InputModal(QWidget):
         theme: Optional[Any] = None,
         clear_text: bool = True,
         exact_pos: Optional[QPoint] = None,
+        cursor_pos: Optional[tuple] = None,
     ) -> None:
         """Positions modal based on user placement preference ('cursor' or 'center') and target monitor."""
         if theme:
             self.apply_theme(theme)
 
+        needs_deferred_placement = False
+
         if exact_pos:
             clamped_x, clamped_y = exact_pos.x(), exact_pos.y()
-        else:
-            if placement == "center" and monitor:
+        elif monitor:
+            if placement == "center":
                 target_x = monitor.left + (monitor.width - self.width()) // 2
                 target_y = monitor.top + (monitor.height - self.height()) // 2
-            elif placement == "center":
-                cursor_pos = QCursor.pos()
-                screen = QGuiApplication.screenAt(cursor_pos) or QGuiApplication.primaryScreen()
-                geo = screen.geometry() if screen else QRect(0, 0, 1920, 1080)
+            else:
+                if cursor_pos:
+                    target_x = cursor_pos[0] - self.width() // 2
+                    target_y = cursor_pos[1] - self.height() // 2
+                else:
+                    target_x = monitor.left + (monitor.width - self.width()) // 2
+                    target_y = monitor.top + (monitor.height - self.height()) // 2
+            margin = 24
+            clamped_x = max(monitor.left + margin, min(target_x, monitor.right - self.width() - margin))
+            clamped_y = max(monitor.top + margin, min(target_y, monitor.bottom - self.height() - margin))
+        elif cursor_pos:
+            screen = None
+            for s in QGuiApplication.screens():
+                geo = s.geometry()
+                if geo.contains(cursor_pos[0], cursor_pos[1]):
+                    screen = s
+                    break
+            screen = screen or QGuiApplication.primaryScreen()
+            geo = screen.geometry() if screen else QRect(0, 0, 1920, 1080)
+            if placement == "center":
                 target_x = geo.left() + (geo.width() - self.width()) // 2
                 target_y = geo.top() + (geo.height() - self.height()) // 2
             else:
-                cursor_pos = QCursor.pos()
-                target_x = cursor_pos.x() - self.width() // 2
-                target_y = cursor_pos.y() - self.height() // 2
-
-            # Clamp inside target monitor or active screen
+                target_x = cursor_pos[0] - self.width() // 2
+                target_y = cursor_pos[1] - self.height() // 2
             margin = 24
-            if monitor:
-                clamped_x = max(monitor.left + margin, min(target_x, monitor.right - self.width() - margin))
-                clamped_y = max(monitor.top + margin, min(target_y, monitor.bottom - self.height() - margin))
-            else:
-                cursor_pos = QCursor.pos()
-                screen = QGuiApplication.screenAt(cursor_pos) or QGuiApplication.primaryScreen()
-                geo = screen.geometry() if screen else QRect(0, 0, 1920, 1080)
-                clamped_x = max(geo.left() + margin, min(target_x, geo.right() - self.width() - margin))
-                clamped_y = max(geo.top() + margin, min(target_y, geo.bottom() - self.height() - margin))
+            clamped_x = max(geo.left() + margin, min(target_x, geo.right() - self.width() - margin))
+            clamped_y = max(geo.top() + margin, min(target_y, geo.bottom() - self.height() - margin))
+        else:
+            # On Wayland (or when monitor and cursor position cannot be determined beforehand),
+            # let compositor place window on active screen first, then align center.
+            needs_deferred_placement = True
+            clamped_x, clamped_y = 0, 0
 
-        self.move(clamped_x, clamped_y)
+        if not needs_deferred_placement:
+            self.move(clamped_x, clamped_y)
+
         if clear_text:
             self.input_edit.clear()
             self.detach_image()
 
-        self.setWindowOpacity(0.0)
+        is_wayland = False
+        app = QGuiApplication.instance()
+        if app and app.platformName() == "wayland":
+            is_wayland = True
+
+        if not is_wayland:
+            self.setWindowOpacity(0.0)
+
         self.show()
         self.raise_()
         self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized | Qt.WindowState.WindowActive)
@@ -300,13 +336,30 @@ class InputModal(QWidget):
         QTimer.singleShot(30, self._ensure_focus)
         QTimer.singleShot(90, self._ensure_focus)
 
-        # Fade in
-        self._anim = QPropertyAnimation(self, b"windowOpacity")
-        self._anim.setDuration(160)
-        self._anim.setStartValue(0.0)
-        self._anim.setEndValue(1.0)
-        self._anim.setEasingCurve(QEasingCurve.Type.OutQuad)
-        self._anim.start()
+        if needs_deferred_placement:
+            QTimer.singleShot(25, self._align_to_compositor_screen)
+
+        if not is_wayland:
+            # Fade in
+            self._anim = QPropertyAnimation(self, b"windowOpacity")
+            self._anim.setDuration(160)
+            self._anim.setStartValue(0.0)
+            self._anim.setEndValue(1.0)
+            self._anim.setEasingCurve(QEasingCurve.Type.OutQuad)
+            self._anim.start()
+
+    def _align_to_compositor_screen(self) -> None:
+        """Deferred alignment on Wayland after compositor assigns window to active monitor."""
+        s = self.screen() or QGuiApplication.primaryScreen()
+        if s:
+            geo = s.geometry()
+            margin = 24
+            target_x = geo.left() + (geo.width() - self.width()) // 2
+            target_y = geo.top() + (geo.height() - self.height()) // 2
+            clamped_x = max(geo.left() + margin, min(target_x, geo.right() - self.width() - margin))
+            clamped_y = max(geo.top() + margin, min(target_y, geo.bottom() - self.height() - margin))
+            self.move(clamped_x, clamped_y)
+            self.screen_resolved.emit(s)
 
     def _ensure_focus(self) -> None:
         """Reinforces foreground and keyboard focus."""

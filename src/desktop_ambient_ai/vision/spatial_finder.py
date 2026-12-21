@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Optional, Tuple
 
 import cv2
 import numpy as np
@@ -64,9 +64,11 @@ class SpatialFinder:
         desired_width: int | None = None,
         desired_height: int | None = None,
         prompt_rect: Optional[Any] = None,
+        cursor_pos: Optional[Tuple[int, int]] = None,
+        window_rects: Optional[List[Tuple[int, int, int, int]]] = None,
     ) -> SpatialResult:
         """
-        Executes edge density scanning on the frame to identify the clearest screen region,
+        Executes zero-flash window clutter mapping and edge density scanning to identify the clearest screen region,
         computes background luminance, and returns complete spatial parameters.
         """
         overlay_cfg: OverlayConfig = self.config.overlay
@@ -112,46 +114,78 @@ class SpatialFinder:
                 best_x = max(margin, min(rel_px, frame_w - phys_win_w - margin))
                 best_y = max(margin, min(rel_py, frame_h - phys_win_h - margin))
             else:
-                try:
-                    from PyQt6.QtGui import QCursor
-                    c_pos = QCursor.pos()
-                    rel_cx = int((c_pos.x() - monitor.left) * dpr)
-                    rel_cy = int((c_pos.y() - monitor.top) * dpr)
+                # Use cursor position passed from orchestrator (Wayland-safe)
+                if cursor_pos is not None:
+                    cx, cy = cursor_pos
+                    rel_cx = int((cx - monitor.left) * dpr)
+                    rel_cy = int((cy - monitor.top) * dpr)
                     best_x = max(margin, min(rel_cx - phys_win_w // 2, frame_w - phys_win_w - margin))
                     best_y = max(margin, min(rel_cy - phys_win_h // 2, frame_h - phys_win_h - margin))
-                except Exception:
+                else:
                     best_x = max(0, (frame_w - phys_win_w) // 2)
                     best_y = max(0, (frame_h - phys_win_h) // 2)
         else:
-            # Default: 'clearest_area' (AI spatial clutter minimization)
-            # 1. Grayscale & Canny Edge Detection
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            edges = cv2.Canny(gray, threshold1=50, threshold2=150)
+            # Default: 'clearest_area' (Window Clutter Matrix + Canny Edge Scanning)
+            clutter_matrix = np.zeros((frame_h, frame_w), dtype=np.float32)
 
-            # 2. Integral image for O(1) box density calculation
-            integral = cv2.integral(edges)
+            if frame is not None and frame.max() > 0:
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                edges = cv2.Canny(gray, threshold1=50, threshold2=150)
+                clutter_matrix += (edges.astype(np.float32) / 255.0)
 
-            step = max(8, int(24 * dpr))
-            min_density = float("inf")
-            max_scan_x = frame_w - phys_win_w - margin
-            max_scan_y = frame_h - phys_win_h - margin
+            if window_rects:
+                for wx, wy, ww, wh in window_rects:
+                    rel_x = int((wx - monitor.left) * dpr)
+                    rel_y = int((wy - monitor.top) * dpr)
+                    rel_w = int(ww * dpr)
+                    rel_h = int(wh * dpr)
+                    x1, y1 = max(0, min(rel_x, frame_w)), max(0, min(rel_y, frame_h))
+                    x2, y2 = max(0, min(rel_x + rel_w, frame_w)), max(0, min(rel_y + rel_h, frame_h))
+                    if x2 > x1 and y2 > y1:
+                        clutter_matrix[y1:y2, x1:x2] += 2.0
 
-            if max_scan_x > margin and max_scan_y > margin:
-                for y in range(margin, max_scan_y, step):
-                    for x in range(margin, max_scan_x, step):
-                        density = (
-                            integral[y + phys_win_h, x + phys_win_w]
-                            - integral[y, x + phys_win_w]
-                            - integral[y + phys_win_h, x]
-                            + integral[y, x]
-                        )
-                        if density < min_density:
-                            min_density = density
-                            best_x = x
-                            best_y = y
+            integral = cv2.integral(clutter_matrix)
+
+            step = max(8, int(20 * dpr))
+            best_score = float("inf")
+            max_scan_x = max(margin + 1, frame_w - phys_win_w - margin)
+            max_scan_y = max(margin + 1, frame_h - phys_win_h - margin)
+
+            if prompt_rect is not None:
+                origin_x = int((prompt_rect.x() - monitor.left) * dpr)
+                origin_y = int((prompt_rect.y() - monitor.top) * dpr)
+            elif cursor_pos is not None:
+                origin_x = int((cursor_pos[0] - monitor.left) * dpr)
+                origin_y = int((cursor_pos[1] - monitor.top) * dpr)
             else:
-                best_x = max(0, (frame_w - phys_win_w) // 2)
-                best_y = max(0, (frame_h - phys_win_h) // 2)
+                origin_x = frame_w // 2
+                origin_y = frame_h // 2
+
+            max_diag = math.hypot(frame_w, frame_h) or 1.0
+            min_density = float("inf")
+
+            for y in range(margin, max_scan_y, step):
+                for x in range(margin, max_scan_x, step):
+                    x1, y1 = x, y
+                    x2, y2 = x + phys_win_w, y + phys_win_h
+                    sum_clutter = (
+                        integral[y2, x2]
+                        - integral[y1, x2]
+                        - integral[y2, x1]
+                        + integral[y1, x1]
+                    )
+                    area = (x2 - x1) * (y2 - y1)
+                    density = float(sum_clutter) / float(area) if area > 0 else float("inf")
+                    if density < min_density:
+                        min_density = density
+
+                    dist = math.hypot(x - origin_x, y - origin_y) / max_diag
+                    score = density + 0.05 * dist
+
+                    if score < best_score:
+                        best_score = score
+                        best_x = x
+                        best_y = y
                 min_density = 0
 
             # Check for High Clutter Fallback Mode

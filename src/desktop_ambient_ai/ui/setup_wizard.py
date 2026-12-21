@@ -646,7 +646,7 @@ class HotkeysPage(QWizardPage):
 
         if sys.platform.startswith("linux"):
             tip = QLabel(
-                "💡 <b>Ubuntu / GNOME Note:</b> Native desktop keyboard shortcuts will be automatically configured for you upon clicking <b>Finish</b>.",
+                "💡 <b>Ubuntu / GNOME Note:</b> Native Wayland screen snipping (Freedesktop Portal) is enabled out-of-the-box. Keyboard shortcuts will be automatically configured upon clicking <b>Finish</b>.",
                 group,
             )
             tip.setWordWrap(True)
