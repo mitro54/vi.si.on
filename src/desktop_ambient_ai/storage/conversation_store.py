@@ -118,6 +118,14 @@ class ConversationStore:
             conn.execute("""
                 CREATE INDEX IF NOT EXISTS idx_conversations_updated ON conversations(updated_at DESC);
             """)
+            # One-off quick queries are strictly ephemeral: purge any legacy quick rows on startup
+            conn.execute("DELETE FROM conversations WHERE mode = 'quick'")
+
+    def purge_quick_sessions(self) -> int:
+        """Delete any quick one-off sessions from SQLite (persistent conversations stay intact)."""
+        with self._get_connection() as conn:
+            cur = conn.execute("DELETE FROM conversations WHERE mode = 'quick'")
+            return int(cur.rowcount or 0)
 
     def create_session(self, mode: Literal["quick", "persistent"] = "quick", title: str = "New Conversation") -> ConversationSession:
         session = ConversationSession(mode=mode, title=title, _store=self)
@@ -126,7 +134,9 @@ class ConversationStore:
         return session
 
     def save_session(self, session: ConversationSession) -> None:
-        """Persists the session and its messages to SQLite."""
+        """Persists persistent sessions to SQLite (strictly ignores ephemeral `mode='quick'` one-offs)."""
+        if session.mode != "persistent":
+            return
         session._store = self
         with self._get_connection() as conn:
             conn.execute("""

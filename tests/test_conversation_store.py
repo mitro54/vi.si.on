@@ -43,3 +43,31 @@ def test_conversation_crud_and_promotion(tmp_path: Path):
     latest = store.get_latest_persistent()
     assert latest is not None
     assert latest.id == session.id
+
+
+def test_quick_one_offs_never_persist_and_legacy_rows_purged(tmp_path: Path):
+    import sqlite3
+
+    db_file = tmp_path / "ephemeral_quick.db"
+    store = ConversationStore(db_path=db_file)
+
+    # Even calling save_session() explicitly on a quick one-off MUST NOT persist it!
+    q = store.create_session(mode="quick")
+    q.add_message("user", "Quick disposable lookup")
+    store.save_session(q)
+    assert store.get_session(q.id) is None
+
+    # Persistent chats stay untouched while legacy quick rows are automatically purged on init
+    p = store.create_session(mode="persistent", title="Keep Me")
+    p.add_message("user", "Important persistent chat")
+    with sqlite3.connect(str(db_file)) as conn:
+        conn.execute(
+            "INSERT INTO conversations (id, title, mode, created_at, updated_at) VALUES (?, ?, 'quick', '2026-01-01', '2026-01-01')",
+            ("legacy-quick-1", "Old One-Off"),
+        )
+        conn.commit()
+    conn.close()
+
+    reopened = ConversationStore(db_path=db_file)
+    assert reopened.get_session("legacy-quick-1") is None
+    assert reopened.get_session(p.id) is not None
