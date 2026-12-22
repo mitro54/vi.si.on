@@ -12,6 +12,7 @@ import litellm
 
 from ..config import ProviderConfig
 from .base import BaseLLMWorker
+from .brain_client import sniff_image_data_url
 
 
 class LiteLLMWorker(BaseLLMWorker):
@@ -73,7 +74,7 @@ class LiteLLMWorker(BaseLLMWorker):
                     for img_b64 in self._images:
                         parts.append({
                             "type": "image_url",
-                            "image_url": {"url": f"data:image/png;base64,{img_b64}"}
+                            "image_url": {"url": sniff_image_data_url(img_b64)}
                         })
                     msg_copy["content"] = parts
                 formatted_messages.append(msg_copy)

@@ -223,7 +223,7 @@ def main() -> int:
     )
     _adapter_thread, adapter_loop = _start_adapter_thread(human_adapter)
 
-    # Low-CPU non-interactive RAM ring recorder (auto-yields on heavy GPU / gaming load)
+    # Low-CPU non-interactive RAM ring recorder (auto-yields on heavy GPU / gaming load + privacy blocklist)
     ring_recorder: BackgroundRingRecorder | None = None
     if config.ring_buffer.enabled:
         def _capture_ring_frame():
@@ -235,14 +235,19 @@ def main() -> int:
                     if len(sct.monitors) < 2:
                         return None
                     raw = sct.grab(sct.monitors[1])
-                    arr = np.asarray(raw)
-                    return arr[:, :, :3]  # BGRA -> BGR
+                    arr = np.asarray(raw)[:, :, :3]  # BGRA -> BGR
+                    # Skip blank XWayland black frames so RAM is never polluted with empty frames
+                    if arr.size == 0 or int(arr.max()) == 0:
+                        return None
+                    return arr
             except Exception:
                 return None
 
         ring_recorder = BackgroundRingRecorder(
             ring_buffer=ring_buffer,
             capture_fn=_capture_ring_frame,
+            window_title_fn=orchestrator.capture.get_active_window_title,
+            is_fullscreen_fn=orchestrator.capture.is_exclusive_fullscreen,
         )
         ring_recorder.start()
 

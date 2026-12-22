@@ -206,6 +206,56 @@ class ScreenCapture:
                 return m
         return monitors[0]
 
+    def get_active_window_title(self) -> str:
+        """Return the focused foreground window title (for privacy blocklist filtering)."""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                hwnd = ctypes.windll.user32.GetForegroundWindow()
+                if hwnd:
+                    buf = ctypes.create_unicode_buffer(512)
+                    ctypes.windll.user32.GetWindowTextW(hwnd, buf, 512)
+                    return str(buf.value or "")
+            except Exception:
+                return ""
+        elif sys.platform == "darwin":
+            try:
+                import subprocess
+
+                script = (
+                    'tell application "System Events" to '
+                    'get name of first window of (first application process whose frontmost is true)'
+                )
+                return subprocess.check_output(
+                    ["osascript", "-e", script],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.0,
+                ).strip()
+            except Exception:
+                return ""
+        elif sys.platform.startswith("linux"):
+            import subprocess
+
+            for cmd in (
+                ["xdotool", "getactivewindow", "getwindowname"],
+                ["hyprctl", "activewindow", "-j"],
+            ):
+                try:
+                    out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=0.6).strip()
+                    if not out:
+                        continue
+                    if cmd[0] == "hyprctl":
+                        import json
+
+                        data = json.loads(out)
+                        return str(data.get("title") or data.get("class") or "")
+                    return out
+                except Exception:
+                    continue
+        return ""
+
     def get_focused_window_rect(self) -> tuple[int, int, int, int] | None:
         """
         Returns (left, top, width, height) of currently focused foreground window.
@@ -326,9 +376,11 @@ class ScreenCapture:
 
                 def on_response(code, results):
                     if code == 0 and 'uri' in results:
+                        import urllib.parse
+
                         uri = str(results['uri'])
                         if uri.startswith('file://'):
-                            result_path.append(uri[7:])
+                            result_path.append(urllib.parse.unquote(uri[7:]))
                     loop.quit()
 
                 options = {'interactive': dbus.Boolean(False), 'flash': dbus.Boolean(False)}

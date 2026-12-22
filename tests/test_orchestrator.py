@@ -120,3 +120,49 @@ def test_orchestrator_replay_buffer_trigger_and_cli_arg(tmp_path):
     assert orchestrator.input_modal.isVisible()
     orchestrator.dismiss()
     assert orchestrator.state == AppState.IDLE
+
+
+def test_vision_mime_sniffing_and_ring_privacy_enforcement() -> None:
+    import time
+
+    import numpy as np
+
+    from desktop_ambient_ai.llm.brain_client import sniff_image_data_url
+    from desktop_ambient_ai.vision.ring_buffer import BackgroundRingRecorder, RollingVideoBuffer
+
+    # JPEG replay frames must get image/jpeg, PNG snips must get image/png (never mismatched!)
+    assert sniff_image_data_url("/9j/4AAQSkZJRgABAQ").startswith("data:image/jpeg;base64,")
+    assert sniff_image_data_url("iVBORw0KGgoAAAANSUhEUg").startswith("data:image/png;base64,")
+    assert sniff_image_data_url("UklGRh4AAABXRUJQ").startswith("data:image/webp;base64,")
+    assert sniff_image_data_url("data:image/png;base64,abc") == "data:image/png;base64,abc"
+
+    # Privacy leak test: sensitive active window must drop 100% of captured frames
+    cfg = AppConfig()
+    cfg.ring_buffer.sample_interval_s = 0.05
+    ring = RollingVideoBuffer(cfg.ring_buffer)
+    frame = np.full((120, 160, 3), 180, dtype=np.uint8)
+    rec = BackgroundRingRecorder(
+        ring_buffer=ring,
+        capture_fn=lambda: frame,
+        window_title_fn=lambda: "1Password - Personal Vault",
+        is_fullscreen_fn=lambda: False,
+    )
+    rec.start()
+    time.sleep(0.18)
+    rec.stop()
+    st = ring.stats()
+    assert st["frame_count"] == 0
+    assert st["skipped_privacy"] >= 1
+
+    # Fullscreen game safety test: fullscreen app must record 0 frames
+    ring2 = RollingVideoBuffer(cfg.ring_buffer)
+    rec2 = BackgroundRingRecorder(
+        ring_buffer=ring2,
+        capture_fn=lambda: frame,
+        window_title_fn=lambda: "Cyberpunk 2077",
+        is_fullscreen_fn=lambda: True,
+    )
+    rec2.start()
+    time.sleep(0.18)
+    rec2.stop()
+    assert ring2.stats()["frame_count"] == 0

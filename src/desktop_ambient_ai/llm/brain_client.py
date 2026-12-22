@@ -10,6 +10,24 @@ import httpx
 from ..config import ProviderConfig
 
 
+def sniff_image_data_url(b64_or_url: str) -> str:
+    """Wrap raw base64 image payloads with the exact MIME type matching their magic bytes."""
+    s = (b64_or_url or "").strip()
+    if s.startswith(("data:", "http://", "https://")):
+        return s
+    if s.startswith("iVBOR"):
+        mime = "image/png"
+    elif s.startswith("/9j/"):
+        mime = "image/jpeg"
+    elif s.startswith("UklGR"):
+        mime = "image/webp"
+    elif s.startswith("R0lGOD"):
+        mime = "image/gif"
+    else:
+        mime = "image/jpeg"
+    return f"data:{mime};base64,{s}"
+
+
 def _build_brain_messages(
     messages: list[dict[str, Any]],
     images: list[str] | None = None,
@@ -28,8 +46,7 @@ def _build_brain_messages(
             elif isinstance(content, list):
                 parts.extend(content)
             for b64 in images:
-                url = b64 if b64.startswith("data:") else f"data:image/jpeg;base64,{b64}"
-                parts.append({"type": "image_url", "image_url": {"url": url}})
+                parts.append({"type": "image_url", "image_url": {"url": sniff_image_data_url(b64)}})
             prepared[idx]["content"] = parts
             break
     return prepared
