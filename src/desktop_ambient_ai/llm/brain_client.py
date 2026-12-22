@@ -79,18 +79,39 @@ def create_brain_qt_worker(provider_config: ProviderConfig, parent: Any | None =
             self.config = cfg
 
         def is_vision_capable(self, model: str | None = None) -> bool:
-            target = (model or self.config.brain_model_vision or self.config.brain_model or "").lower()
-            return "vision" in target or target == "bob"
+            target = (model or self.config.brain_model_vision or self.config.brain_model or "").strip()
+            if not target:
+                return False
+            base_url = self.config.brain_url.rstrip("/")
+            try:
+                resp = httpx.get(f"{base_url}/v1/models", timeout=2.5)
+                if resp.status_code == 200:
+                    for item in resp.json().get("data", []):
+                        if isinstance(item, dict) and str(item.get("id", "")).lower() == target.lower():
+                            if isinstance(item.get("supports_vision"), bool):
+                                return bool(item["supports_vision"])
+            except Exception:
+                pass
+            low = target.lower()
+            return "vision" in low or low == "bob"
 
         def find_vision_models(self) -> list[str]:
             base_url = self.config.brain_url.rstrip("/")
             try:
                 resp = httpx.get(f"{base_url}/v1/models", timeout=3.0)
                 if resp.status_code == 200:
-                    models = [str(m.get("id", "")) for m in resp.json().get("data", []) if m.get("id")]
-                    vision = [m for m in models if "vision" in m.lower() or m.lower() == "bob"]
-                    if vision:
-                        return vision
+                    raw = [m for m in resp.json().get("data", []) if isinstance(m, dict) and m.get("id")]
+                    explicit = [str(m["id"]) for m in raw if m.get("supports_vision") is True]
+                    if explicit:
+                        return explicit
+                    fallback = [
+                        str(m["id"])
+                        for m in raw
+                        if m.get("supports_vision") is not False
+                        and ("vision" in str(m["id"]).lower() or str(m["id"]).lower() == "bob")
+                    ]
+                    if fallback:
+                        return fallback
             except Exception:
                 pass
             return [self.config.brain_model_vision] if self.config.brain_model_vision else ["Bob"]

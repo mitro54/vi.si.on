@@ -148,7 +148,7 @@ class InputModal(QWidget):
 
         top_bar.addStretch()
 
-        self.hint_label = QLabel("Enter to submit • Alt+2 / ↑↓ switch • Alt+3 snip • Esc", self)
+        self.hint_label = QLabel("Enter to submit • Alt+2 / ↑↓ switch • Alt+3 snip • Alt+4 replay • Esc", self)
         self.hint_label.setObjectName("HintLabel")
         top_bar.addWidget(self.hint_label)
 
@@ -193,6 +193,46 @@ class InputModal(QWidget):
             )
         self.img_chip.show()
         self.input_edit.setPlaceholderText("Ask a question about the snipped screen area(s)...")
+
+    def attach_replay_frames(
+        self,
+        frames_b64: list[str],
+        seconds: float,
+        is_vision_capable: bool = True,
+    ) -> None:
+        """Attach chronological keyframes from the RAM rolling video buffer ('What just happened?')."""
+        self._attached_images.clear()
+        self._attached_metadata.clear()
+        for b64 in frames_b64:
+            self._attached_images.append(b64)
+            self._attached_metadata.append((0, 0))
+
+        count = len(self._attached_images)
+        secs = max(1, int(round(seconds)))
+        if count == 0:
+            self.img_chip.setText(f"🎞 Replay: 0 frames captured in last {secs}s")
+            self.img_chip.setStyleSheet(
+                "background-color: rgba(148, 163, 184, 0.2); color: #CBD5E1; "
+                "border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: bold;"
+            )
+            self.img_chip.show()
+            self.input_edit.setPlaceholderText("Ring buffer has no changed frames yet (try Alt+3 snip or ask directly)...")
+            return
+
+        if is_vision_capable:
+            self.img_chip.setText(f"🎞 Replay: {count} frame{'s' if count != 1 else ''} (last {secs}s)")
+            self.img_chip.setStyleSheet(
+                "background-color: rgba(14, 165, 233, 0.22); color: #38BDF8; "
+                "border: 1px solid rgba(14, 165, 233, 0.45); border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: bold;"
+            )
+        else:
+            self.img_chip.setText(f"⚠️ Model lacks vision ({count} replay frames)")
+            self.img_chip.setStyleSheet(
+                "background-color: rgba(245, 158, 11, 0.2); color: #FBBF24; "
+                "border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: bold;"
+            )
+        self.img_chip.show()
+        self.input_edit.setPlaceholderText("Ask what just happened on your screen (e.g. 'What was that error?')...")
 
     def detach_image(self) -> None:
         """Clears all attached images."""

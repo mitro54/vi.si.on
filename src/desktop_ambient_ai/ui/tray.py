@@ -17,6 +17,7 @@ class SystemTrayManager(QObject):
     conversation_requested = pyqtSignal()
     new_conversation_requested = pyqtSignal()
     snip_requested = pyqtSignal()
+    replay_requested = pyqtSignal()
     settings_requested = pyqtSignal()
     quit_requested = pyqtSignal()
 
@@ -71,6 +72,10 @@ class SystemTrayManager(QObject):
         act_snip = QAction("✂ Snip Screen Area (Alt+3)", self)
         act_snip.triggered.connect(self.snip_requested.emit)
         menu.addAction(act_snip)
+
+        act_replay = QAction("🎞 Replay Last 30s (Alt+4)", self)
+        act_replay.triggered.connect(self.replay_requested.emit)
+        menu.addAction(act_replay)
 
         menu.addSeparator()
 

@@ -141,6 +141,7 @@ def setup_gnome_shortcuts() -> bool:
         ("vision-conv", "vi.si.on Active Thread", f"sh -c \"cd '{repo_dir}' && {exec_cmd} --conversation\"", "<Alt>2"),
         ("vision-new", "vi.si.on New Thread", f"sh -c \"cd '{repo_dir}' && {exec_cmd} --new\"", "<Alt><Shift>2"),
         ("vision-snip", "vi.si.on Region Snip", f"sh -c \"cd '{repo_dir}' && {exec_cmd} --snip\"", "<Alt>3"),
+        ("vision-replay", "vi.si.on Replay Buffer", f"sh -c \"cd '{repo_dir}' && {exec_cmd} --replay\"", "<Alt>4"),
         ("vision-picker", "vi.si.on History Picker", f"sh -c \"cd '{repo_dir}' && {exec_cmd} --picker\"", "<Alt><Shift>h"),
     ]
 
@@ -173,7 +174,7 @@ def setup_gnome_shortcuts() -> bool:
             ["gsettings", "set", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings", paths_str],
             check=True,
         )
-        print("[Shortcuts] Configured GNOME desktop custom shortcuts for vi.si.on (Alt+1, Alt+2, Alt+Shift+2, Alt+3, Alt+Shift+H).")
+        print("[Shortcuts] Configured GNOME desktop custom shortcuts for vi.si.on (Alt+1, Alt+2, Alt+Shift+2, Alt+3, Alt+4, Alt+Shift+H).")
         return True
     except Exception as e:
         print(f"[Shortcuts] Note: Could not configure GNOME shortcuts automatically: {e}")

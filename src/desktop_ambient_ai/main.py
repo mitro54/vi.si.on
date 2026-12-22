@@ -28,6 +28,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--conversation", action="store_true", help="Trigger active conversation modal")
     parser.add_argument("--new", action="store_true", help="Trigger brand new conversation modal")
     parser.add_argument("--snip", action="store_true", help="Trigger interactive screen region snipping")
+    parser.add_argument(
+        "--replay",
+        action="store_true",
+        help="Trigger 'What just happened?' replay from the RAM rolling video buffer (Alt+4)",
+    )
     parser.add_argument("--picker", action="store_true", help="Open conversation history picker")
     parser.add_argument("--enable-autostart", action="store_true", help="Configure vi.si.on to launch on system login")
     parser.add_argument("--disable-autostart", action="store_true", help="Remove vi.si.on from system login autostart")
@@ -120,6 +125,8 @@ def main() -> int:
         command = "new"
     elif args.snip:
         command = "snip"
+    elif args.replay:
+        command = "replay"
     elif args.picker:
         command = "picker"
     elif args.quit:
@@ -193,16 +200,18 @@ def main() -> int:
         mcp_bridge=mcp_bridge,
     )
 
+    # Zero-config `hu.ma.n` Organ Protocol auto-attach + translucent Ghost Cursor + RAM ring recorder
+    ring_buffer = RollingVideoBuffer(config.ring_buffer)
+
     # Initialize Central Orchestrator Agent
     orchestrator = Orchestrator(
         config=config,
         store=conversation_store,
         tool_registry=tool_registry,
         knowledge_base=knowledge_base,
+        ring_buffer=ring_buffer,
     )
 
-    # Zero-config `hu.ma.n` Organ Protocol auto-attach + translucent Ghost Cursor + RAM ring recorder
-    ring_buffer = RollingVideoBuffer(config.ring_buffer)
     ghost_overlay = GhostCursorOverlay()
     ghost_bridge = GhostCursorBridge(app)
     ghost_bridge.state_changed.connect(ghost_overlay.apply_state)
@@ -243,6 +252,7 @@ def main() -> int:
     tray_manager.conversation_requested.connect(orchestrator.trigger_conversation)
     tray_manager.new_conversation_requested.connect(orchestrator.trigger_new_conversation)
     tray_manager.snip_requested.connect(orchestrator.trigger_ocr_selection)
+    tray_manager.replay_requested.connect(orchestrator.trigger_replay_buffer)
     tray_manager.quit_requested.connect(app.quit)
 
     def _open_settings():
@@ -277,6 +287,8 @@ def main() -> int:
                 orchestrator.trigger_new_conversation()
             elif cmd_bytes == "snip":
                 orchestrator.trigger_ocr_selection()
+            elif cmd_bytes == "replay":
+                orchestrator.trigger_replay_buffer()
             elif cmd_bytes == "picker":
                 orchestrator.show_conversation_picker()
             elif cmd_bytes == "quit":
@@ -293,11 +305,13 @@ def main() -> int:
     print(f"  • Active Conversation:     {config.hotkeys.conversation}")
     print(f"  • New Conversation:        {config.hotkeys.new_conversation}")
     print(f"  • Region Snip (Vision):    {config.hotkeys.ocr_selection}")
+    print(f"  • Replay Last 30s (RAM):   {config.hotkeys.replay_buffer}")
     print(f"  • Dismiss / Close:         {config.hotkeys.dismiss}")
     print("\nCLI Triggers:")
     print("  • uv run vi.si.on --quick")
     print("  • uv run vi.si.on --conversation")
     print("  • uv run vi.si.on --snip")
+    print("  • uv run vi.si.on --replay")
     print("  • uv run vi.si.on --picker")
     print("  • uv run vi.si.on --wizard")
     print("  • uv run vi.si.on --quit")

@@ -15,6 +15,7 @@ It runs **completely standalone** with local LLMs ([Ollama](https://ollama.com))
   - `Alt + 1` **Ephemeral Quick Query:** Low-latency disposable lookups kept strictly in memory (never written to `conversations.db` and never cluttering Open WebUI's sidebar).
   - `Alt + 2` **Persistent Conversation & Switcher:** Multi-turn SQLite-backed threads (`conversations.db`) with `Alt + Shift + 2` for fresh sessions.
   - `Alt + 3` **Multi-Region Visual Snipper:** Captures and stacks one or more screen regions for multimodal reasoning.
+  - `Alt + 4` **Rolling Buffer Replay ("What just happened?"):** Attaches chronological keyframes from the last 30 seconds of the RAM-only video buffer directly into a quick query.
 - **Clutter-Avoiding Spatial Placement & Adaptive Contrast:** Uses $O(1)$ integral images over Canny edge density to place overlays on quiet desktop regions, with W3C relative luminance contrast switching and mixed-DPI calibration.
 - **RAM-Only Rolling Video Buffer (`vision.ring_buffer`):** Visual-diff deduplicated, memory-capped (default 25 MiB, zero SSD writes) screen history with automatic privacy masking and GPU-load pausing so you can ask *"What just happened?"* after a transient popup disappears.
 - **Translucent Ghost Cursor & 1-Key HUD Confirmations:** Click-through cyan pointer (`vision.ghost_cursor`) showing where `h.an.ds` acts without hijacking your mouse, plus lightweight `Space`/`Esc` confirmation prompts (`vision.confirm_prompt`).
@@ -53,6 +54,7 @@ uv run vi.si.on --setup-shortcuts
 | `Alt + 2` | `uv run vi.si.on --conversation` | Resume active persistent conversation or cycle history |
 | `Alt + Shift + 2` | `uv run vi.si.on --new` | Start a new persistent conversation |
 | `Alt + 3` | `uv run vi.si.on --snip` | Multi-region visual screenshot snipper |
+| `Alt + 4` | `uv run vi.si.on --replay` | Attach recent RAM rolling video buffer keyframes ("What just happened?") |
 | `Esc` | - | Dismiss active modal or overlay |
 
 > **Ubuntu Wayland Note:** Run `uv run vi.si.on --setup-shortcuts` once to register native GNOME custom shortcuts via `gsettings`, and approve the Wayland ScreenCast portal once (`persist_mode=2` restore token is saved automatically).

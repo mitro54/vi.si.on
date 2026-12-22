@@ -18,6 +18,7 @@ class HotkeyConfig:
     conversation: str = "<alt>+2"
     new_conversation: str = "<alt>+<shift>+2"
     ocr_selection: str = "<alt>+3"
+    replay_buffer: str = "<alt>+4"
     dismiss: str = "<esc>"
 
 
@@ -54,6 +55,8 @@ class RingBufferConfig:
     diff_threshold: float = 3.5
     max_frame_width: int = 1280
     jpeg_quality: int = 72
+    replay_default_seconds: int = 30
+    replay_max_frames: int = 6
     privacy_blocklist: list[str] = field(
         default_factory=lambda: [
             "1password",

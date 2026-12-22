@@ -85,3 +85,38 @@ def test_orchestrator_conversation_cycling(tmp_path):
 
     orchestrator.dismiss()
     assert orchestrator.state == AppState.IDLE
+
+
+def test_orchestrator_replay_buffer_trigger_and_cli_arg(tmp_path):
+    import numpy as np
+
+    from desktop_ambient_ai.main import parse_args
+    from desktop_ambient_ai.vision.ring_buffer import RollingVideoBuffer
+
+    app = QApplication.instance() or QApplication([])
+    assert parse_args(["--replay"]).replay is True
+
+    cfg = AppConfig()
+    assert cfg.hotkeys.replay_buffer == "<alt>+4"
+    ring = RollingVideoBuffer(cfg.ring_buffer)
+    img1 = np.zeros((120, 160, 3), dtype=np.uint8)
+    img2 = np.full((120, 160, 3), 240, dtype=np.uint8)
+    assert ring.push_frame(img1, window_title="Terminal", force=True) is not None
+    assert ring.push_frame(img2, window_title="Error Dialog", force=True) is not None
+
+    store = ConversationStore(db_path=tmp_path / "test_replay.db")
+    tool_registry = ToolRegistry(config=cfg)
+    orchestrator = Orchestrator(
+        config=cfg,
+        store=store,
+        tool_registry=tool_registry,
+        ring_buffer=ring,
+    )
+
+    attached = orchestrator.trigger_replay_buffer(seconds=30)
+    assert attached == 2
+    assert len(orchestrator.input_modal.get_attached_images()) == 2
+    assert "Replay: 2 frames" in orchestrator.input_modal.img_chip.text()
+    assert orchestrator.input_modal.isVisible()
+    orchestrator.dismiss()
+    assert orchestrator.state == AppState.IDLE

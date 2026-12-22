@@ -43,6 +43,7 @@ class Orchestrator(QObject):
     _sig_conversation = pyqtSignal()
     _sig_new_conversation = pyqtSignal()
     _sig_ocr_selection = pyqtSignal()
+    _sig_replay_buffer = pyqtSignal()
     _sig_dismiss = pyqtSignal()
     _sig_global_scroll = pyqtSignal(int)
     _sig_cycle_conv = pyqtSignal(int)
@@ -53,6 +54,7 @@ class Orchestrator(QObject):
         store: ConversationStore,
         tool_registry: ToolRegistry,
         knowledge_base: KnowledgeBase | None = None,
+        ring_buffer: Any | None = None,
         parent: QObject | None = None,
     ):
         super().__init__(parent)
@@ -60,6 +62,7 @@ class Orchestrator(QObject):
         self.store = store
         self.tool_registry = tool_registry
         self.knowledge_base = knowledge_base
+        self.ring_buffer = ring_buffer
 
         self.state = AppState.IDLE
         self._current_session: ConversationSession | None = None
@@ -93,6 +96,7 @@ class Orchestrator(QObject):
         self._sig_conversation.connect(self.trigger_conversation)
         self._sig_new_conversation.connect(self.trigger_new_conversation)
         self._sig_ocr_selection.connect(self.trigger_ocr_selection)
+        self._sig_replay_buffer.connect(self.trigger_replay_buffer)
         self._sig_dismiss.connect(self.dismiss)
         self._sig_global_scroll.connect(self.overlay_view.scroll_by_delta)
         self._sig_cycle_conv.connect(self.cycle_conversation)
@@ -130,6 +134,7 @@ class Orchestrator(QObject):
                 self.config.hotkeys.conversation: lambda: self._sig_conversation.emit(),
                 self.config.hotkeys.new_conversation: lambda: self._sig_new_conversation.emit(),
                 self.config.hotkeys.ocr_selection: lambda: self._sig_ocr_selection.emit(),
+                self.config.hotkeys.replay_buffer: lambda: self._sig_replay_buffer.emit(),
                 self.config.hotkeys.dismiss: lambda: self._sig_dismiss.emit(),
                 "<alt>+<up>": lambda: self._sig_cycle_conv.emit(-1),
                 "<alt>+<down>": lambda: self._sig_cycle_conv.emit(1),
@@ -336,6 +341,32 @@ class Orchestrator(QObject):
             self._saved_prompt_monitor = None
 
         self.screen_snipper.start_selection()
+
+    @pyqtSlot()
+    def trigger_replay_buffer(self, seconds: float | None = None) -> int:
+        """Handles Alt+4 / --replay: attaches recent keyframes from the RAM rolling video buffer."""
+        secs = float(seconds if seconds is not None else self.config.ring_buffer.replay_default_seconds)
+        max_frames = int(self.config.ring_buffer.replay_max_frames)
+        frames_b64: list[str] = []
+        if self.ring_buffer is not None:
+            recent = self.ring_buffer.get_recent_keyframes(seconds=secs, max_frames=max_frames)
+            frames_b64 = [f.to_base64() for f in recent]
+
+        is_capable = self.llm_worker.is_vision_capable()
+        if not is_capable:
+            vision_models = self.llm_worker.find_vision_models()
+            is_capable = bool(vision_models)
+
+        self.input_modal.attach_replay_frames(frames_b64, seconds=secs, is_vision_capable=is_capable)
+        self._current_session = self.store.create_session(mode="quick")
+        self._last_quick_session = self._current_session
+        self._show_input_prompt(
+            mode="quick",
+            turn_count=1,
+            title=f"Replay ({int(round(secs))}s)",
+            clear_text=False,
+        )
+        return len(frames_b64)
 
     @pyqtSlot(bytes, str, object, QRect)
     def on_region_snipped(self, png_bytes: bytes, b64_png: str, crop_bgr: Any, rect: QRect) -> None:
