@@ -29,10 +29,14 @@ class ProviderConfig:
     model_quick: str | None = None
     model_conversation: str | None = None
     model_vision: str | None = None
-    ollama_host: str = "http://127.0.0.1:11434"
-    brain_url: str = "http://127.0.0.1:8000"
+    ollama_host: str = field(
+        default_factory=lambda: os.environ.get("OLLAMA_HOST") or os.environ.get("OLLAMA_URL") or "http://127.0.0.1:11434"
+    )
+    brain_url: str = field(
+        default_factory=lambda: os.environ.get("BRAIN_API_URL") or "http://127.0.0.1:8000"
+    )
     brain_model: str = "Bob"
-    brain_model_vision: str = "Qwen4-35B Vision (llama.cpp)"
+    brain_model_vision: str = ""  # Empty = auto-select best supports_vision=True model from br.ai.n /v1/models
     litellm_model: str | None = None
     litellm_model_quick: str | None = None
     litellm_model_conversation: str | None = None

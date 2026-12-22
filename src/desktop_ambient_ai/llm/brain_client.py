@@ -135,7 +135,13 @@ def create_brain_qt_worker(provider_config: ProviderConfig, parent: Any | None =
 
         def run(self) -> None:
             base_url = self.config.brain_url.rstrip("/")
-            model = self.config.brain_model_vision if self._images else self.config.brain_model
+            if self._images:
+                model = self.config.brain_model_vision.strip()
+                if not model:
+                    vmodels = self.find_vision_models()
+                    model = vmodels[0] if vmodels else (self.config.brain_model or "Bob")
+            else:
+                model = self.config.brain_model or "Bob"
             payload: dict[str, Any] = {
                 "model": model or "Bob",
                 "messages": _build_brain_messages(self._messages, images=self._images),

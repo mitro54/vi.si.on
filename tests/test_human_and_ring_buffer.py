@@ -105,7 +105,7 @@ def test_brain_provider_config_and_headless_multimodal_query(tmp_path: Path) -> 
         )
     )
     assert reply == "CUDA OOM dialog detected."
-    assert captured_body["model"] == loaded.provider.brain_model_vision
+    assert captured_body["model"] == (loaded.provider.brain_model_vision or loaded.provider.brain_model)
     parts = captured_body["messages"][-1]["content"]
     assert any(p.get("type") == "image_url" for p in parts)
 
