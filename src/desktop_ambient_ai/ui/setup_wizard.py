@@ -777,8 +777,8 @@ class ToolsFeaturesPage(QWizardPage):
         row0.addWidget(QLabel("Transport Type:", mcp_group))
         self.mcp_transport_combo = QComboBox(mcp_group)
         self.mcp_transport_combo.addItems([
-            "Local Process (stdio) — Runs command directly",
-            "Remote Server (SSE / HTTP) — Connects to URL address",
+            "Local Process (stdio) - Runs command directly",
+            "Remote Server (SSE / HTTP) - Connects to URL address",
         ])
         self.mcp_transport_combo.currentIndexChanged.connect(self._on_mcp_transport_changed)
         row0.addWidget(self.mcp_transport_combo)
@@ -1031,7 +1031,7 @@ class SetupWizard(QWizard):
     def __init__(self, config: AppConfig, parent=None):
         super().__init__(parent)
         self.config = config
-        self.setWindowTitle("vi.si.on — Setup Wizard")
+        self.setWindowTitle("vi.si.on - Setup Wizard")
 
         # Force ClassicStyle to disable Windows Aero white background injection
         self.setWizardStyle(QWizard.WizardStyle.ClassicStyle)

@@ -20,7 +20,7 @@ IPC_SERVER_NAME = "vi_si_on_ipc_server"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="vi.si.on — Ambient Desktop AI Overlay (GUI & Headless)")
+    parser = argparse.ArgumentParser(description="vi.si.on - Ambient Desktop AI Overlay (GUI & Headless)")
     parser.add_argument("--config", type=str, help="Custom configuration JSON path", default=None)
     parser.add_argument("--headless", action="store_true", help="Force headless vision organ mode (no PyQt6 GUI)")
     parser.add_argument("--wizard", "--reset-setup", action="store_true", help="Launch interactive setup wizard")

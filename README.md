@@ -20,16 +20,16 @@ An ambient, transparent desktop AI overlay for **Windows**, **Linux** (Ubuntu / 
 ## 🌟 Key Features
 
 ### ⚡ Dual Interaction Modes
-- **`Alt + 1` — Ephemeral Quick Query**:
+- **`Alt + 1` - Ephemeral Quick Query**:
   - Ultra-low latency responses optimized for brief lookups.
   - Automatically dispatched to a designated fast model with short VRAM keep-alive (`keep_alive_quick`).
-- **`Alt + 2` — Persistent Conversation & Session Switcher**:
+- **`Alt + 2` - Persistent Conversation & Session Switcher**:
   - Resumes the active multi-turn session.
   - Press `Alt + 2` repeatedly or use `↑` / `↓` to cycle through conversation history.
   - Dispatched to a dedicated reasoning model with long context memory (`keep_alive_conversation`).
-- **`Alt + Shift + 2` — Fresh Conversation**: Instantly initializes a new session thread.
-- **`Alt + 3` — Multi-Region Visual Snipper**: Captures and stacks one or more screen regions for multimodal visual reasoning.
-- **`Esc` — Dismiss**: Smoothly dismisses active modals or overlays.
+- **`Alt + Shift + 2` - Fresh Conversation**: Instantly initializes a new session thread.
+- **`Alt + 3` - Multi-Region Visual Snipper**: Captures and stacks one or more screen regions for multimodal visual reasoning.
+- **`Esc` - Dismiss**: Smoothly dismisses active modals or overlays.
 
 ---
 
@@ -122,7 +122,7 @@ uv run vi.si.on --wizard
 ```
 > [!TIP]
 > **All-In-One Setup via Wizard:**
-> Both **Autostart on system login** and **Global Hotkeys** (including automatic GNOME Wayland shortcut registration on Ubuntu) can be configured directly inside the Setup Wizard on first launch or via `--wizard`—no extra commands required!
+> Both **Autostart on system login** and **Global Hotkeys** (including automatic GNOME Wayland shortcut registration on Ubuntu) can be configured directly inside the Setup Wizard on first launch or via `--wizard` - no extra commands required!
 
 ### Test Suite Execution
 ```bash

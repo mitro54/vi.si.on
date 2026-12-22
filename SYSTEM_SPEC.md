@@ -1,4 +1,4 @@
-# vi.si.on — System Specification & Implementation Details
+# vi.si.on - System Specification & Implementation Details
 
 ## 1. Tech Stack Requirements
 

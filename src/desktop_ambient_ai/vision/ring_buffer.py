@@ -1,8 +1,8 @@
 """Ultra-light RAM-only visual-diff rolling video ring buffer for `vi.si.on`.
 
 Powers two signature `hu.ma.n` features with near-zero resource overhead:
-1. "What just happened?" — retroactive diagnosis of vanished error popups or UI glitches.
-2. Retroactive teaching — "Turn the last 2 minutes into a reusable skill."
+1. "What just happened?" - retroactive diagnosis of vanished error popups or UI glitches.
+2. Retroactive teaching - "Turn the last 2 minutes into a reusable skill."
 
 Hard efficiency & privacy guarantees:
 - Strictly RAM-only (0 SSD writes) with hard byte cap (`max_memory_mb`, default 25 MiB).
