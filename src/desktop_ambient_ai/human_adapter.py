@@ -281,7 +281,7 @@ class VisionOrganAdapter:
                 if notify_bin and text:
                     with contextlib.suppress(OSError):
                         subprocess.Popen(
-                            [notify_bin, "-t", str(event["duration_ms"]), title, text],
+                            [notify_bin, "-t", str(event["duration_ms"]), "--", title[:120], text[:500]],
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                         )

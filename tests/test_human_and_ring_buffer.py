@@ -174,3 +174,27 @@ def test_vision_organ_adapter_gui_vs_headless_and_throttling() -> None:
         await hl_adapter.detach()
 
     asyncio.run(_run())
+
+
+def test_round8_vision_hud_notify_send_uses_option_terminator() -> None:
+    from unittest.mock import patch
+
+    adapter = VisionOrganAdapter(display_mode="wayland")
+
+    async def _run() -> None:
+        with (
+            patch("shutil.which", return_value="/usr/bin/notify-send"),
+            patch("subprocess.Popen") as mock_popen,
+        ):
+            res = await adapter.dispatch_capability(
+                "vision.hud_overlay",
+                {"title": "--urgency=critical", "text": "-i malicious"},
+            )
+            assert res["ok"] is True
+            argv = mock_popen.call_args.args[0]
+            assert "--" in argv
+            sep = argv.index("--")
+            assert argv[sep + 1] == "--urgency=critical"
+            assert argv[sep + 2] == "-i malicious"
+
+    asyncio.run(_run())
