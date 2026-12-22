@@ -227,8 +227,8 @@ class OllamaModelPage(QWizardPage):
         else:
             self.status_label.setText("No Ollama models found. Ensure Ollama is running ('ollama serve').")
             self.status_label.setStyleSheet("color: #F87171;")
-            self.quick_model_combo.addItem("llama3.2:latest (Default Fallback)", "llama3.2:latest")
-            self.conv_model_combo.addItem("llama3.2:latest (Default Fallback)", "llama3.2:latest")
+            self.quick_model_combo.addItem("qwen3.5:9b (Default Fallback)", "qwen3.5:9b")
+            self.conv_model_combo.addItem("qwen3.5:9b (Default Fallback)", "qwen3.5:9b")
 
     def nextId(self) -> int:
         return 3
@@ -252,25 +252,25 @@ class CloudModelPage(QWizardPage):
         layout.addWidget(QLabel("Provider Template:", container))
         self.provider_combo = QComboBox(container)
         self.provider_combo.addItems([
-            "OpenAI (gpt-4o-mini / gpt-4o)",
-            "Anthropic (claude-3-5-haiku / claude-3-5-sonnet)",
-            "Google Gemini (gemini-1.5-flash / gemini-1.5-pro)",
-            "Groq (llama-3.1-8b / llama-3.1-70b)",
+            "OpenAI (gpt-5-mini / gpt-5.4)",
+            "Anthropic (claude-haiku-4-5 / claude-sonnet-4-6)",
+            "Google Gemini (gemini-2.5-flash / gemini-2.5-pro)",
+            "Groq (llama-4-scout / llama-4-maverick)",
             "Custom LiteLLM Models",
         ])
         self.provider_combo.currentIndexChanged.connect(self._on_template_change)
         layout.addWidget(self.provider_combo)
 
-        layout.addWidget(QLabel("⚡ Quick Chat Model Identifier (Fast):", container))
+        layout.addWidget(QLabel("Quick Chat Model Identifier (Fast):", container))
         self.quick_model_input = QLineEdit(
-            self.config.provider.litellm_model_quick or self.config.provider.litellm_model or "gpt-4o-mini",
+            self.config.provider.litellm_model_quick or self.config.provider.litellm_model or "gpt-5-mini",
             container,
         )
         layout.addWidget(self.quick_model_input)
 
-        layout.addWidget(QLabel("🗨 Conversation Model Identifier (Deep Reasoning):", container))
+        layout.addWidget(QLabel("Conversation Model Identifier (Deep Reasoning):", container))
         self.conv_model_input = QLineEdit(
-            self.config.provider.litellm_model_conversation or self.config.provider.litellm_model or "gpt-4o",
+            self.config.provider.litellm_model_conversation or self.config.provider.litellm_model or "gpt-5.4",
             container,
         )
         layout.addWidget(self.conv_model_input)
@@ -294,11 +294,11 @@ class CloudModelPage(QWizardPage):
 
     def _on_template_change(self, index: int) -> None:
         templates = [
-            ("gpt-4o-mini", "gpt-4o"),
-            ("claude-3-5-haiku-20241022", "claude-3-5-sonnet-20241022"),
-            ("gemini/gemini-1.5-flash", "gemini/gemini-1.5-pro"),
-            ("groq/llama-3.1-8b-instant", "groq/llama-3.1-70b-versatile"),
-            ("gpt-4o-mini", "gpt-4o"),
+            ("gpt-5-mini", "gpt-5.4"),
+            ("claude-haiku-4-5", "claude-sonnet-4-6"),
+            ("gemini/gemini-2.5-flash", "gemini/gemini-2.5-pro"),
+            ("groq/llama-4-scout-17b-16e-instruct", "groq/llama-4-maverick-17b-128e-instruct"),
+            ("gpt-5-mini", "gpt-5.4"),
         ]
         if index < len(templates):
             q_m, c_m = templates[index]

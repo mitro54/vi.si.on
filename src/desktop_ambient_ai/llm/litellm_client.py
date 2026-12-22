@@ -51,7 +51,7 @@ class LiteLLMWorker(BaseLLMWorker):
         except Exception:
             pass
         lower = str(model).lower()
-        return any(k in lower for k in ("vision", "vl", "multimodal", "4o", "claude-3", "gemini"))
+        return any(k in lower for k in ("vision", "vl", "multimodal", "4o", "gpt-5", "claude-3", "claude-4", "gemini", "gemma-4", "gemma4", "qwen4"))
 
     def run(self) -> None:
         self._setup_api_keys()

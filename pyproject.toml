@@ -7,7 +7,7 @@ name = "vi-si-on"
 version = "0.1.0"
 description = "vi.si.on - Ambient Desktop AI Overlay with Spatial Clutter Minimization and Dynamic Typometry"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "GPL-3.0-or-later" }
 authors = [
     { name = "mitro54" }

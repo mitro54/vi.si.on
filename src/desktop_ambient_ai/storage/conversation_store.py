@@ -9,7 +9,7 @@ import sqlite3
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -32,13 +32,13 @@ class ConversationSession:
     title: str = "New Conversation"
     mode: Literal["quick", "persistent"] = "quick"
     messages: list[dict] = field(default_factory=list)  # list of {"role": str, "content": str, "timestamp": str}
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    updated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    updated_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     _store: ConversationStore | None = None
 
     def add_message(self, role: str, content: str) -> None:
         """Adds a message to the session."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         self.messages.append({
             "role": role,
             "content": content,
@@ -52,7 +52,7 @@ class ConversationSession:
         """Converts a quick ephemeral session into a persistent conversation."""
         self.mode = "persistent"
         self.title = self._derive_title()
-        self.updated_at = datetime.now(timezone.utc).isoformat()
+        self.updated_at = datetime.now(UTC).isoformat()
         if self._store:
             self._store.save_session(self)
 
@@ -154,7 +154,7 @@ class ConversationStore:
                 conn.execute("""
                     INSERT INTO messages (conversation_id, role, content, timestamp)
                     VALUES (?, ?, ?, ?)
-                """, (session.id, msg["role"], msg["content"], msg.get("timestamp", datetime.now(timezone.utc).isoformat())))
+                """, (session.id, msg["role"], msg["content"], msg.get("timestamp", datetime.now(UTC).isoformat())))
 
     def get_session(self, session_id: str) -> ConversationSession | None:
         """Loads a session and its message history from SQLite."""
