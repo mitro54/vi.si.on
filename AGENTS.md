@@ -84,3 +84,11 @@
   3. Apply dynamic CSS stylesheets for contrast and readability.
   4. Stream-render tokens with dynamic auto-scrolling and real-time font downsizing as character thresholds are crossed.
   5. Support click-through mode (`WA_TransparentForMouseEvents`) once output streaming completes if configured.
+
+### 3.5. `hu.ma.n` Organ Protocol Adapter & Rolling Video Buffer (`human_adapter.py`, `vision/ring_buffer.py`)
+* **Role**: Zero-config `hu.ma.n` attachment, RAM-only rolling screen buffer, and headless-safe RPC dispatch.
+* **Responsibilities**:
+  1. Work 100% standalone when no `hu.ma.n` Body is running; auto-attach over `$XDG_RUNTIME_DIR/human/body.sock` or loopback HTTP (`127.0.0.1:7700`) + bidirectional WebSocket RPC when `hu.ma.n` starts.
+  2. Auto-detect `display_mode` (`wayland`, `x11`, `wsl2_wslg`, `windows`, `headless`); omit GUI-only capabilities when headless so `hu.ma.n` routes output to `vo.ic.e` / Telegram / CLI automatically.
+  3. Serve live RPC calls for `vision.screenshot`, `vision.ring_buffer` ("What just happened?"), `vision.hud_overlay` (with `notify-send` fallback), `vision.confirm_prompt`, and `vision.ghost_cursor`.
+  4. Auto-throttle background ring capture whenever `hu.ma.n` Homeostasis reports high GPU load (`shared_work`).
