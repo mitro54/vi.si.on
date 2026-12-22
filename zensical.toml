@@ -1,0 +1,17 @@
+[project]
+site_name = "vi.si.on - Ambient Desktop Overlay & Eyes Organ"
+site_description = "Standalone transparent desktop AI overlay, RAM rolling video buffer, ghost cursor, and eyes organ for hu.ma.n."
+nav = [
+  { "Overview" = "index.md" },
+  { "Architecture" = "architecture.md" },
+]
+
+[project.theme]
+variant = "modern"
+language = "en"
+features = ["navigation.instant", "navigation.sections", "content.code.copy"]
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "violet"
+accent = "cyan"

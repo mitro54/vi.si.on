@@ -14,7 +14,11 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
       - name: Install dependencies
         run: uv sync --all-groups
+      - name: Lint Modern Python Typing & Imports (Ruff)
+        run: uv run ruff check --select UP,F401 src tests
       - name: Run Offscreen PyQt6 & Headless Tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: uv run pytest -v
+      - name: Build Documentation (Zensical)
+        run: uvx zensical build --clean --strict

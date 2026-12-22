@@ -57,3 +57,7 @@ desktop.ini
 *.swp
 *.swo
 *~
+
+# Zensical docs build output
+site/
+.cache/

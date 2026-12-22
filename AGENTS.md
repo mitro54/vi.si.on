@@ -1,7 +1,10 @@
-# Multi-Agent Architecture: vi.si.on 🔮
+# AGENTS.md - Agent-Optimized Guide to `vi.si.on`
 
 ## 1. System Overview
-**vi.si.on** is an ambient, non-intrusive, transparent local desktop AI assistant. It intercepts user queries via global hotkeys, performs real-time screen analysis to determine the least-cluttered desktop region, dynamically calculates contrast/typography parameters, and streams responses from a local LLM runner (e.g., Ollama) or cloud providers via LiteLLM.
+**vi.si.on** is an ambient, non-intrusive, transparent desktop AI overlay and the visual perception / HUD organ for `hu.ma.n`. It works 100% standalone (Ollama, LiteLLM, or `br.ai.n`) and auto-attaches to `hu.ma.n` over `$XDG_RUNTIME_DIR/human/body.sock` or `127.0.0.1:7700` when present.
+
+- **Hard Invariant (Ephemeral Quick Queries):** `mode="quick"` (`Alt+1`) sessions MUST remain strictly in memory (`save_session()` refuses non-persistent sessions and `_init_db()` purges legacy quick rows), and `brain_client.py` calls `/v1/chat/completions` directly so quick queries never clutter Open WebUI.
+- **Verification:** `uv run ruff check --select UP,F401 src tests && QT_QPA_PLATFORM=offscreen uv run pytest -v && uvx zensical build --clean --strict`
 
 ## 2. Agent Topography & Pipeline
 
