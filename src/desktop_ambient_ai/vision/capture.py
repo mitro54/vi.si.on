@@ -50,7 +50,10 @@ class ScreenCapture:
     """Handles cross-platform monitor enumeration, screenshot capture, and focus detection."""
 
     def __init__(self):
-        self._sct = mss.MSS()
+        try:
+            self._sct = mss.MSS()
+        except Exception:
+            self._sct = None
         self._pynput_mouse: Optional[object] = None
 
     @property
@@ -129,7 +132,11 @@ class ScreenCapture:
     def get_all_monitors(self) -> List[MonitorInfo]:
         """Returns individual monitors synchronized with Qt logical space and physical grab bounds."""
         monitors = []
-        sct_displays = self._sct.monitors[1:] if len(self._sct.monitors) > 1 else self._sct.monitors
+        sct_displays = (
+            (self._sct.monitors[1:] if len(self._sct.monitors) > 1 else self._sct.monitors)
+            if self._sct is not None
+            else []
+        )
 
         try:
             from PyQt6.QtGui import QGuiApplication
@@ -353,15 +360,16 @@ class ScreenCapture:
             "width": monitor.physical_width if monitor.physical_width > 0 else monitor.width,
             "height": monitor.physical_height if monitor.physical_height > 0 else monitor.height,
         }
-        try:
-            sct_img = self._sct.grab(bbox)
-            img = np.array(sct_img)
-            if img.shape[2] == 4:
-                img = img[:, :, :3]
-            if img.max() > 0:
-                return img
-        except Exception:
-            pass
+        if self._sct is not None:
+            try:
+                sct_img = self._sct.grab(bbox)
+                img = np.array(sct_img)
+                if img.shape[2] == 4:
+                    img = img[:, :, :3]
+                if img.max() > 0:
+                    return img
+            except Exception:
+                pass
 
         # Wayland fallback: Freedesktop Portal screenshot
         full_img = self._capture_via_portal()
