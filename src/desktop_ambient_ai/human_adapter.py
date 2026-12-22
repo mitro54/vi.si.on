@@ -107,6 +107,8 @@ class VisionOrganAdapter:
         asgi_app: Optional[Any] = None,
         transport: Optional[httpx.AsyncBaseTransport] = None,
         on_ghost_cursor: Optional[Callable[[GhostCursorState], None]] = None,
+        on_hud_overlay: Optional[Callable[[Dict[str, Any]], None]] = None,
+        on_confirm_prompt: Optional[Callable[[ConfirmPromptSpec], None]] = None,
     ) -> None:
         self.organ_id = organ_id
         self.display_mode = display_mode or detect_display_mode()
@@ -119,9 +121,13 @@ class VisionOrganAdapter:
         self._asgi_app = asgi_app
         self._transport = transport
         self._on_ghost_cursor = on_ghost_cursor
+        self._on_hud_overlay = on_hud_overlay
+        self._on_confirm_prompt = on_confirm_prompt
 
         self.mode: str = "standalone"  # "standalone" | "attached"
         self.ghost_cursor = GhostCursorState()
+        self.last_hud_overlay: Optional[Dict[str, Any]] = None
+        self.last_confirm_prompt: Optional[ConfirmPromptSpec] = None
         self.last_proprioception: Optional[Dict[str, Any]] = None
         self._loop_task: Optional[asyncio.Task[None]] = None
         self._rpc_task: Optional[asyncio.Task[None]] = None
@@ -244,6 +250,67 @@ class VisionOrganAdapter:
                 "y": st.y,
                 "label": st.label,
                 "headless": self.is_headless,
+            }
+        if capability == "vision.hud_overlay":
+            text = str(payload.get("text", "")).strip()
+            title = str(payload.get("title", "hu.ma.n")).strip() or "hu.ma.n"
+            duration_ms = int(payload.get("duration_ms", 4500))
+            if self.is_headless:
+                return {
+                    "ok": False,
+                    "displayed": False,
+                    "headless": True,
+                    "error": "vision.hud_overlay unavailable in headless display mode; route output to voice/CLI.",
+                }
+            event = {
+                "title": title,
+                "text": text,
+                "duration_ms": max(500, min(60000, duration_ms)),
+                "display_mode": self.display_mode,
+                "ts": time.time(),
+            }
+            self.last_hud_overlay = event
+            if self._on_hud_overlay is not None:
+                self._on_hud_overlay(event)
+            else:
+                # Lightweight desktop notification fallback when PyQt HUD callback is not bound directly
+                import shutil
+                import subprocess
+
+                notify_bin = shutil.which("notify-send")
+                if notify_bin and text:
+                    with contextlib.suppress(OSError):
+                        subprocess.Popen(
+                            [notify_bin, "-t", str(event["duration_ms"]), title, text],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+            return {"ok": True, "displayed": True, "headless": False, **event}
+        if capability == "vision.confirm_prompt":
+            if self.is_headless:
+                return {
+                    "ok": False,
+                    "displayed": False,
+                    "headless": True,
+                    "error": "vision.confirm_prompt unavailable in headless display mode.",
+                }
+            spec = ConfirmPromptSpec(
+                prompt_id=str(payload.get("prompt_id") or f"prm-{int(time.time() * 1000)}"),
+                title=str(payload.get("title", "Confirm Action")),
+                detail=str(payload.get("detail", "")),
+                capability=str(payload.get("capability", "")),
+                allow_key=str(payload.get("allow_key", "Space")),
+                deny_key=str(payload.get("deny_key", "Esc")),
+            )
+            self.last_confirm_prompt = spec
+            if self._on_confirm_prompt is not None:
+                self._on_confirm_prompt(spec)
+            return {
+                "ok": True,
+                "displayed": True,
+                "prompt_id": spec.prompt_id,
+                "title": spec.title,
+                "capability": spec.capability,
             }
         if capability == "vision.screenshot":
             return {
