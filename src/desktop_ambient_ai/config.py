@@ -9,7 +9,7 @@ import os
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Literal
 
 
 @dataclass
@@ -24,19 +24,19 @@ class HotkeyConfig:
 @dataclass
 class ProviderConfig:
     type: Literal["ollama", "litellm", "brain"] = "ollama"
-    model: Optional[str] = None
-    model_quick: Optional[str] = None
-    model_conversation: Optional[str] = None
-    model_vision: Optional[str] = None
+    model: str | None = None
+    model_quick: str | None = None
+    model_conversation: str | None = None
+    model_vision: str | None = None
     ollama_host: str = "http://127.0.0.1:11434"
     brain_url: str = "http://127.0.0.1:8000"
     brain_model: str = "Bob"
     brain_model_vision: str = "Qwen4-35B Vision (llama.cpp)"
-    litellm_model: Optional[str] = None
-    litellm_model_quick: Optional[str] = None
-    litellm_model_conversation: Optional[str] = None
-    litellm_model_vision: Optional[str] = None
-    api_keys: Dict[str, str] = field(default_factory=dict)
+    litellm_model: str | None = None
+    litellm_model_quick: str | None = None
+    litellm_model_conversation: str | None = None
+    litellm_model_vision: str | None = None
+    api_keys: dict[str, str] = field(default_factory=dict)
     num_ctx: int = 16384
     num_ctx_quick: int = 16384
     num_ctx_conversation: int = 65536
@@ -54,7 +54,7 @@ class RingBufferConfig:
     diff_threshold: float = 3.5
     max_frame_width: int = 1280
     jpeg_quality: int = 72
-    privacy_blocklist: List[str] = field(
+    privacy_blocklist: list[str] = field(
         default_factory=lambda: [
             "1password",
             "bitwarden",
@@ -111,8 +111,8 @@ class WebSearchConfig:
 @dataclass
 class KnowledgeBaseConfig:
     enabled: bool = False
-    watch_directory: Optional[str] = None
-    persist_directory: Optional[str] = None
+    watch_directory: str | None = None
+    persist_directory: str | None = None
     top_k: int = 3
 
 
@@ -120,10 +120,10 @@ class KnowledgeBaseConfig:
 class MCPServerConfig:
     name: str
     transport: Literal["stdio", "sse", "http"] = "stdio"
-    command: Optional[str] = None
-    args: List[str] = field(default_factory=list)
-    url: Optional[str] = None
-    env: Dict[str, str] = field(default_factory=dict)
+    command: str | None = None
+    args: list[str] = field(default_factory=list)
+    url: str | None = None
+    env: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -142,7 +142,7 @@ class AppConfig:
     ring_buffer: RingBufferConfig = field(default_factory=RingBufferConfig)
     web_search: WebSearchConfig = field(default_factory=WebSearchConfig)
     knowledge_base: KnowledgeBaseConfig = field(default_factory=KnowledgeBaseConfig)
-    mcp_servers: List[MCPServerConfig] = field(default_factory=list)
+    mcp_servers: list[MCPServerConfig] = field(default_factory=list)
     edge_density_fallback_threshold: float = 0.35
     setup_complete: bool = False
 
@@ -173,7 +173,7 @@ def get_default_data_dir() -> Path:
     return base / "vi.si.on"
 
 
-def get_config_path(custom_path: Optional[str] = None) -> Path:
+def get_config_path(custom_path: str | None = None) -> Path:
     """Resolves config file path."""
     if custom_path:
         return Path(custom_path).resolve()
@@ -186,7 +186,7 @@ def get_config_path(custom_path: Optional[str] = None) -> Path:
     return config_dir / "config.json"
 
 
-def _deep_update(target: Dict[str, Any], source: Dict[str, Any]) -> Dict[str, Any]:
+def _deep_update(target: dict[str, Any], source: dict[str, Any]) -> dict[str, Any]:
     """Recursively updates a nested dictionary."""
     for key, val in source.items():
         if isinstance(val, dict) and key in target and isinstance(target[key], dict):
@@ -196,7 +196,7 @@ def _deep_update(target: Dict[str, Any], source: Dict[str, Any]) -> Dict[str, An
     return target
 
 
-def load_config(config_path: Optional[Path | str] = None) -> AppConfig:
+def load_config(config_path: Path | str | None = None) -> AppConfig:
     """Loads configuration from disk or returns default configuration."""
     path = get_config_path(str(config_path) if config_path else None)
     if not path.exists():
@@ -205,7 +205,7 @@ def load_config(config_path: Optional[Path | str] = None) -> AppConfig:
         return cfg
 
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             raw_data = json.load(f)
 
         default_dict = asdict(AppConfig())
@@ -247,7 +247,7 @@ def load_config(config_path: Optional[Path | str] = None) -> AppConfig:
         return AppConfig()
 
 
-def save_config(config: AppConfig, config_path: Optional[Path | str] = None) -> None:
+def save_config(config: AppConfig, config_path: Path | str | None = None) -> None:
     """Saves configuration to disk."""
     path = get_config_path(str(config_path) if config_path else None)
     path.parent.mkdir(parents=True, exist_ok=True)

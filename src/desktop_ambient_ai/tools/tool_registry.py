@@ -4,7 +4,7 @@ Unified Tool Registry for aggregating enabled tools and routing executions.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from ..config import AppConfig
 from .knowledge_base import KnowledgeBase
@@ -18,18 +18,18 @@ class ToolRegistry:
     def __init__(
         self,
         config: AppConfig,
-        web_search: Optional[SearXNGSearch] = None,
-        knowledge_base: Optional[KnowledgeBase] = None,
-        mcp_bridge: Optional[MCPBridge] = None,
+        web_search: SearXNGSearch | None = None,
+        knowledge_base: KnowledgeBase | None = None,
+        mcp_bridge: MCPBridge | None = None,
     ):
         self.config = config
         self.web_search = web_search
         self.knowledge_base = knowledge_base
         self.mcp_bridge = mcp_bridge
 
-    def get_tool_definitions(self) -> List[Dict[str, Any]]:
+    def get_tool_definitions(self) -> list[dict[str, Any]]:
         """Returns tool schema definitions for active tools."""
-        tools: List[Dict[str, Any]] = []
+        tools: list[dict[str, Any]] = []
 
         if self.config.web_search.enabled and self.web_search:
             tools.append(self.web_search.get_tool_schema())
@@ -43,7 +43,7 @@ class ToolRegistry:
 
         return tools
 
-    def execute(self, tool_name: str, arguments: Dict[str, Any]) -> str:
+    def execute(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Routes tool execution and returns text payload."""
         if tool_name == "web_search" and self.web_search:
             query = arguments.get("query", "")

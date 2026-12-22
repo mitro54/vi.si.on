@@ -4,7 +4,6 @@ Unit tests for Multimodal Region Snipping (Alt+3) and dynamic vision model detec
 
 from unittest.mock import MagicMock, patch
 
-from PyQt6.QtCore import QRect
 from PyQt6.QtWidgets import QApplication
 
 from desktop_ambient_ai.config import AppConfig, ProviderConfig

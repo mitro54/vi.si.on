@@ -5,7 +5,7 @@ Ollama streaming client running on a dedicated QThread.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import ollama
 
@@ -16,13 +16,13 @@ from .base import BaseLLMWorker
 class OllamaWorker(BaseLLMWorker):
     """Executes Ollama streaming inferences with tool call support."""
 
-    def __init__(self, provider_config: ProviderConfig, parent: Optional[Any] = None):
+    def __init__(self, provider_config: ProviderConfig, parent: Any | None = None):
         super().__init__(parent)
         self.provider_config = provider_config
         self.client = ollama.Client(host=provider_config.ollama_host)
 
     @staticmethod
-    def list_models(host: str = "http://localhost:11434") -> List[Dict[str, Any]]:
+    def list_models(host: str = "http://localhost:11434") -> list[dict[str, Any]]:
         """Queries Ollama API for available local models."""
         try:
             client = ollama.Client(host=host)
@@ -78,9 +78,9 @@ class OllamaWorker(BaseLLMWorker):
         return False
 
     @staticmethod
-    def find_vision_models(host: str = "http://127.0.0.1:11434") -> List[str]:
+    def find_vision_models(host: str = "http://127.0.0.1:11434") -> list[str]:
         """Discovers any vision-capable models currently installed in Ollama."""
-        vision_models: List[str] = []
+        vision_models: list[str] = []
         try:
             models = OllamaWorker.list_models(host=host)
             for m in models:
@@ -91,7 +91,7 @@ class OllamaWorker(BaseLLMWorker):
             pass
         return vision_models
 
-    def _resolve_model(self) -> Optional[str]:
+    def _resolve_model(self) -> str | None:
         """Dynamically determines the model to use from configuration, hot memory, or installed models."""
         if self._mode == "conversation":
             model = self.provider_config.model_conversation or self.provider_config.model
@@ -113,7 +113,7 @@ class OllamaWorker(BaseLLMWorker):
 
         return None
 
-    def is_vision_capable(self, model: Optional[str] = None) -> bool:
+    def is_vision_capable(self, model: str | None = None) -> bool:
         """Checks if current active model or specified model supports vision."""
         if not model:
             model = self._resolve_model()
@@ -122,12 +122,12 @@ class OllamaWorker(BaseLLMWorker):
         return self.is_model_vision_capable(self.provider_config.ollama_host, model)
 
     @staticmethod
-    def get_running_models(host: str = "http://localhost:11434") -> List[str]:
+    def get_running_models(host: str = "http://localhost:11434") -> list[str]:
         """Returns the list of model names currently loaded in memory/VRAM ('hot')."""
         try:
             client = ollama.Client(host=host, timeout=3)
             res = client.ps()
-            running: List[str] = []
+            running: list[str] = []
             models_raw = getattr(res, "models", None) or (res.get("models", []) if isinstance(res, dict) else [])
             for m in models_raw:
                 name = getattr(m, "model", None) or (m.get("model") if isinstance(m, dict) else str(m))
@@ -203,7 +203,7 @@ class OllamaWorker(BaseLLMWorker):
                         formatted_messages[i]["images"] = self._images
                         break
 
-            kwargs: Dict[str, Any] = {
+            kwargs: dict[str, Any] = {
                 "model": model,
                 "messages": formatted_messages,
                 "stream": True,
@@ -217,7 +217,7 @@ class OllamaWorker(BaseLLMWorker):
 
             response_stream = client.chat(**kwargs)
 
-            accumulated_tool_calls: List[Dict[str, Any]] = []
+            accumulated_tool_calls: list[dict[str, Any]] = []
 
             for chunk in response_stream:
                 if self.is_cancelled():

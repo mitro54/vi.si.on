@@ -4,7 +4,7 @@ Clean, floating query input modal with mode indication, multi-image attachments,
 
 from __future__ import annotations
 
-from typing import Any, List, Literal, Optional
+from typing import Any, Literal
 
 from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QKeyEvent
@@ -100,14 +100,14 @@ class InputModal(QWidget):
     cycle_conv_requested = pyqtSignal(int)  # -1 for prev, +1 for next
     screen_resolved = pyqtSignal(object)  # (QScreen)
 
-    def __init__(self, parent: Optional[QWidget] = None):
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.mode: Literal["quick", "conversation"] = "quick"
         self.turn_count: int = 1
-        self._anim: Optional[QPropertyAnimation] = None
-        self._attached_images: List[str] = []
-        self._attached_metadata: List[tuple[int, int]] = []
-        self.theme: Optional[Any] = None
+        self._anim: QPropertyAnimation | None = None
+        self._attached_images: list[str] = []
+        self._attached_metadata: list[tuple[int, int]] = []
+        self.theme: Any | None = None
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -201,15 +201,15 @@ class InputModal(QWidget):
         self.img_chip.hide()
         self.input_edit.setPlaceholderText("Ask anything (or press Alt+3 to select a screen area)...")
 
-    def get_attached_image(self) -> Optional[str]:
+    def get_attached_image(self) -> str | None:
         """Returns the primary attached image, if any."""
         return self._attached_images[0] if self._attached_images else None
 
-    def get_attached_images(self) -> List[str]:
+    def get_attached_images(self) -> list[str]:
         """Returns all attached image payloads."""
         return list(self._attached_images)
 
-    def set_mode(self, mode: Literal["quick", "conversation"], turn_count: int = 1, title: Optional[str] = None) -> None:
+    def set_mode(self, mode: Literal["quick", "conversation"], turn_count: int = 1, title: str | None = None) -> None:
         """Updates modal visual mode and context labels."""
         self.mode = mode
         self.turn_count = turn_count
@@ -225,7 +225,7 @@ class InputModal(QWidget):
             self.mode_badge.setText(conv_label)
         self._refresh_badge_style()
 
-    def apply_theme(self, theme: Optional[Any]) -> None:
+    def apply_theme(self, theme: Any | None) -> None:
         """Applies adaptive stylesheet based on background luminance."""
         self.theme = theme
         self.setStyleSheet(generate_input_modal_qss(theme))
@@ -255,12 +255,12 @@ class InputModal(QWidget):
 
     def show_modal(
         self,
-        monitor: Optional[Any] = None,
+        monitor: Any | None = None,
         placement: str = "cursor",
-        theme: Optional[Any] = None,
+        theme: Any | None = None,
         clear_text: bool = True,
-        exact_pos: Optional[QPoint] = None,
-        cursor_pos: Optional[tuple] = None,
+        exact_pos: QPoint | None = None,
+        cursor_pos: tuple | None = None,
     ) -> None:
         """Positions modal based on user placement preference ('cursor' or 'center') and target monitor."""
         if theme:

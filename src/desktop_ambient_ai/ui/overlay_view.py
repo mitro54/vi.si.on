@@ -5,7 +5,6 @@ Dynamic transparent response overlay with adaptive contrast and auto-downscaling
 from __future__ import annotations
 
 import math
-from typing import Optional
 
 from PyQt6.QtCore import (
     QEasingCurve,
@@ -16,7 +15,7 @@ from PyQt6.QtCore import (
     QTimer,
     pyqtSignal,
 )
-from PyQt6.QtGui import QFont, QGuiApplication, QTextCursor, QTextOption, QWheelEvent
+from PyQt6.QtGui import QGuiApplication, QTextCursor, QTextOption, QWheelEvent
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -37,14 +36,14 @@ class OverlayView(QWidget):
     dismissed = pyqtSignal()
     promoted = pyqtSignal()
 
-    def __init__(self, config: AppConfig, parent: Optional[QWidget] = None):
+    def __init__(self, config: AppConfig, parent: QWidget | None = None):
         super().__init__(parent)
         self.config = config
-        self.spatial_result: Optional[SpatialResult] = None
+        self.spatial_result: SpatialResult | None = None
         self._raw_markdown: str = ""
         self._char_count: int = 0
         self._current_font_size: int = config.typography.font_base_size
-        self._fade_anim: Optional[QPropertyAnimation] = None
+        self._fade_anim: QPropertyAnimation | None = None
 
         # Auto close timer state
         self._auto_close_timer = QTimer(self)

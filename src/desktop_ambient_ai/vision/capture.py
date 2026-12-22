@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 
 import mss
 import numpy as np
@@ -54,7 +53,7 @@ class ScreenCapture:
             self._sct = mss.MSS()
         except Exception:
             self._sct = None
-        self._pynput_mouse: Optional[object] = None
+        self._pynput_mouse: object | None = None
 
     @property
     def sct(self):
@@ -73,7 +72,7 @@ class ScreenCapture:
                 pass
         return self._pynput_mouse
 
-    def get_cursor_position(self) -> Optional[Tuple[int, int]]:
+    def get_cursor_position(self) -> tuple[int, int] | None:
         """Returns cursor position in Qt logical coordinates.
 
         Platform behavior:
@@ -96,7 +95,7 @@ class ScreenCapture:
 
         return None
 
-    def get_monitor_for_screen(self, qscreen: Optional[Any]) -> MonitorInfo:
+    def get_monitor_for_screen(self, qscreen: Any | None) -> MonitorInfo:
         """Matches a Qt QScreen instance to MonitorInfo."""
         monitors = self.get_all_monitors()
         if not qscreen:
@@ -113,7 +112,7 @@ class ScreenCapture:
                     return m
         return monitors[0] if monitors else MonitorInfo(index=1, left=0, top=0, width=1920, height=1080)
 
-    def get_monitor_at_cursor(self) -> Optional[MonitorInfo]:
+    def get_monitor_at_cursor(self) -> MonitorInfo | None:
         """Returns the monitor under the current cursor position, or None if undetermined."""
         monitors = self.get_all_monitors()
         pos = self.get_cursor_position()
@@ -129,7 +128,7 @@ class ScreenCapture:
         monitors = self.get_all_monitors()
         return monitors[0] if monitors else MonitorInfo(index=1, left=0, top=0, width=1920, height=1080)
 
-    def get_all_monitors(self) -> List[MonitorInfo]:
+    def get_all_monitors(self) -> list[MonitorInfo]:
         """Returns individual monitors synchronized with Qt logical space and physical grab bounds."""
         monitors = []
         sct_displays = (
@@ -207,7 +206,7 @@ class ScreenCapture:
                 return m
         return monitors[0]
 
-    def get_focused_window_rect(self) -> Optional[Tuple[int, int, int, int]]:
+    def get_focused_window_rect(self) -> tuple[int, int, int, int] | None:
         """
         Returns (left, top, width, height) of currently focused foreground window.
         Returns None if undetermined or on unsupported environments.
@@ -264,7 +263,7 @@ class ScreenCapture:
                 pass
         return None
 
-    def get_focused_window_monitor(self) -> Optional[MonitorInfo]:
+    def get_focused_window_monitor(self) -> MonitorInfo | None:
         """Determines which monitor houses the active foreground window.
 
         Platform behavior:
@@ -301,7 +300,7 @@ class ScreenCapture:
                 return True
         return False
 
-    def _capture_via_portal(self) -> Optional[np.ndarray]:
+    def _capture_via_portal(self) -> np.ndarray | None:
         """Captures desktop screenshot via Freedesktop Portal (Wayland-native)."""
         import sys, os
         if sys.platform.startswith("linux"):
@@ -323,7 +322,7 @@ class ScreenCapture:
                 iface = dbus.Interface(portal, 'org.freedesktop.portal.Screenshot')
 
                 loop = GLib.MainLoop()
-                result_path: List[str] = []
+                result_path: list[str] = []
 
                 def on_response(code, results):
                     if code == 0 and 'uri' in results:
@@ -385,7 +384,7 @@ class ScreenCapture:
 
         return np.zeros((1080, 1920, 3), dtype=np.uint8)
 
-    def capture_interactive_region(self) -> Optional[Tuple[bytes, str, np.ndarray]]:
+    def capture_interactive_region(self) -> tuple[bytes, str, np.ndarray] | None:
         """
         Executes native interactive screen region capture via Freedesktop Portal.
         Returns (png_bytes, b64_png, cv2_bgr_array) or None if cancelled.
@@ -409,7 +408,7 @@ class ScreenCapture:
                 iface = dbus.Interface(portal, 'org.freedesktop.portal.Screenshot')
 
                 loop = GLib.MainLoop()
-                result_path: List[str] = []
+                result_path: list[str] = []
 
                 def on_response(code, results):
                     if code == 0 and 'uri' in results:
@@ -443,12 +442,12 @@ class ScreenCapture:
 
         return None
 
-    def get_all_window_rects(self, monitor: Optional[MonitorInfo] = None) -> List[Tuple[int, int, int, int]]:
+    def get_all_window_rects(self, monitor: MonitorInfo | None = None) -> list[tuple[int, int, int, int]]:
         """
         Retrieves bounding boxes (x, y, width, height) of all visible application windows
         on the specified monitor using native OS window APIs (zero camera flash, < 1ms).
         """
-        rects: List[Tuple[int, int, int, int]] = []
+        rects: list[tuple[int, int, int, int]] = []
         import sys
 
         if sys.platform.startswith("linux"):

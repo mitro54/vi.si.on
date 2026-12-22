@@ -24,7 +24,8 @@ import platform
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
+from collections.abc import Callable
 
 import httpx
 
@@ -42,7 +43,7 @@ class GhostCursorState:
     x: int = 0
     y: int = 0
     label: str = "hu.ma.n"
-    target_rect: Optional[Dict[str, int]] = None
+    target_rect: dict[str, int] | None = None
     updated_at: float = field(default_factory=time.time)
 
 
@@ -97,18 +98,18 @@ class VisionOrganAdapter:
         self,
         *,
         organ_id: str = "vision-primary",
-        display_mode: Optional[str] = None,
-        ring_buffer: Optional[RollingVideoBuffer] = None,
-        socket_path: Optional[Path] = None,
-        http_url: Optional[str] = None,
-        bus_token: Optional[str] = None,
+        display_mode: str | None = None,
+        ring_buffer: RollingVideoBuffer | None = None,
+        socket_path: Path | None = None,
+        http_url: str | None = None,
+        bus_token: str | None = None,
         probe_interval_s: float = 5.0,
         heartbeat_interval_s: float = 5.0,
-        asgi_app: Optional[Any] = None,
-        transport: Optional[httpx.AsyncBaseTransport] = None,
-        on_ghost_cursor: Optional[Callable[[GhostCursorState], None]] = None,
-        on_hud_overlay: Optional[Callable[[Dict[str, Any]], None]] = None,
-        on_confirm_prompt: Optional[Callable[[ConfirmPromptSpec], None]] = None,
+        asgi_app: Any | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        on_ghost_cursor: Callable[[GhostCursorState], None] | None = None,
+        on_hud_overlay: Callable[[dict[str, Any]], None] | None = None,
+        on_confirm_prompt: Callable[[ConfirmPromptSpec], None] | None = None,
     ) -> None:
         self.organ_id = organ_id
         self.display_mode = display_mode or detect_display_mode()
@@ -126,20 +127,20 @@ class VisionOrganAdapter:
 
         self.mode: str = "standalone"  # "standalone" | "attached"
         self.ghost_cursor = GhostCursorState()
-        self.last_hud_overlay: Optional[Dict[str, Any]] = None
-        self.last_confirm_prompt: Optional[ConfirmPromptSpec] = None
-        self.last_proprioception: Optional[Dict[str, Any]] = None
-        self._loop_task: Optional[asyncio.Task[None]] = None
-        self._rpc_task: Optional[asyncio.Task[None]] = None
+        self.last_hud_overlay: dict[str, Any] | None = None
+        self.last_confirm_prompt: ConfirmPromptSpec | None = None
+        self.last_proprioception: dict[str, Any] | None = None
+        self._loop_task: asyncio.Task[None] | None = None
+        self._rpc_task: asyncio.Task[None] | None = None
         self._stop_event = asyncio.Event()
 
     @property
     def is_headless(self) -> bool:
         return self.display_mode == "headless"
 
-    def build_manifest(self) -> Dict[str, Any]:
+    def build_manifest(self) -> dict[str, Any]:
         """Build `human-protocol` OrganManifest, dynamically omitting GUI capabilities when headless."""
-        capabilities: List[Dict[str, Any]] = [
+        capabilities: list[dict[str, Any]] = [
             {
                 "name": "vision.screenshot",
                 "description": "Capture display or inspect visual image/virtual display input",
@@ -200,7 +201,7 @@ class VisionOrganAdapter:
         x: int = 0,
         y: int = 0,
         label: str = "hu.ma.n",
-        target_rect: Optional[Dict[str, int]] = None,
+        target_rect: dict[str, int] | None = None,
     ) -> GhostCursorState:
         """Update ghost-cursor HUD state (no-op visually in headless mode, still tracked)."""
         self.ghost_cursor = GhostCursorState(
@@ -219,10 +220,10 @@ class VisionOrganAdapter:
         self,
         question: str = "What just happened on my screen?",
         seconds: float = 30.0,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return build_what_happened_payload(self.ring_buffer, question=question, seconds=seconds)
 
-    async def dispatch_capability(self, capability: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    async def dispatch_capability(self, capability: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Dispatch live RPC capability requests from `hu.ma.n`."""
         if capability == "vision.ring_buffer":
             op = str(payload.get("op", "what_happened"))
@@ -320,9 +321,9 @@ class VisionOrganAdapter:
             }
         raise ValueError(f"Unsupported capability '{capability}' on {self.organ_id}.")
 
-    def _build_client(self) -> Optional[httpx.AsyncClient]:
+    def _build_client(self) -> httpx.AsyncClient | None:
         token = self._bus_token if self._bus_token is not None else _read_local_bus_token()
-        headers: Dict[str, str] = {"X-Human-Organ-Id": self.organ_id}
+        headers: dict[str, str] = {"X-Human-Organ-Id": self.organ_id}
         if token:
             headers["X-Human-Bus-Token"] = token
 
@@ -365,7 +366,7 @@ class VisionOrganAdapter:
         self.last_proprioception = None
         self.ring_buffer.paused_for_load = False
 
-    def _apply_homeostasis_throttling(self, proprioception: Dict[str, Any]) -> None:
+    def _apply_homeostasis_throttling(self, proprioception: dict[str, Any]) -> None:
         """Auto-yield rolling capture when `hu.ma.n` reports heavy GPU load or headless mode."""
         hw = proprioception.get("hardware") or {}
         gpu_util = float(hw.get("gpu_util_pct", 0.0) or 0.0)

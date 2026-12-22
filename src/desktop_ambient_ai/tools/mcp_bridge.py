@@ -5,9 +5,7 @@ Model Context Protocol (MCP) Client Bridge.
 from __future__ import annotations
 
 import asyncio
-import json
-import threading
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from ..config import MCPServerConfig
 
@@ -15,12 +13,12 @@ from ..config import MCPServerConfig
 class MCPBridge:
     """Manages MCP server processes and converts tools to OpenAI function calling format."""
 
-    def __init__(self, server_configs: List[MCPServerConfig]):
+    def __init__(self, server_configs: list[MCPServerConfig]):
         self.server_configs = server_configs
-        self._tools_cache: List[Dict[str, Any]] = []
-        self._server_tool_map: Dict[str, MCPServerConfig] = {}
+        self._tools_cache: list[dict[str, Any]] = []
+        self._server_tool_map: dict[str, MCPServerConfig] = {}
 
-    def discover_tools_sync(self) -> List[Dict[str, Any]]:
+    def discover_tools_sync(self) -> list[dict[str, Any]]:
         """Synchronously discovers tools from configured MCP servers."""
         if not self.server_configs:
             return []
@@ -30,9 +28,9 @@ class MCPBridge:
         except Exception:
             return []
 
-    async def discover_tools(self) -> List[Dict[str, Any]]:
+    async def discover_tools(self) -> list[dict[str, Any]]:
         """Connects to MCP servers and loads available tool schemas."""
-        tools_list: List[Dict[str, Any]] = []
+        tools_list: list[dict[str, Any]] = []
         for server in self.server_configs:
             if server.transport == "stdio" and server.command:
                 try:
@@ -101,14 +99,14 @@ class MCPBridge:
         self._tools_cache = tools_list
         return tools_list
 
-    def execute_tool_sync(self, namespaced_name: str, arguments: Dict[str, Any]) -> str:
+    def execute_tool_sync(self, namespaced_name: str, arguments: dict[str, Any]) -> str:
         """Synchronously invokes an MCP tool."""
         try:
             return asyncio.run(self.execute_tool(namespaced_name, arguments))
         except Exception as e:
             return f"Error executing MCP tool {namespaced_name}: {e}"
 
-    async def execute_tool(self, namespaced_name: str, arguments: Dict[str, Any]) -> str:
+    async def execute_tool(self, namespaced_name: str, arguments: dict[str, Any]) -> str:
         """Invokes a specific MCP tool and returns string result."""
         server = self._server_tool_map.get(namespaced_name)
         if not server:

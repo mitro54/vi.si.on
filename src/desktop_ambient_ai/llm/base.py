@@ -4,7 +4,7 @@ Abstract base class for streaming LLM workers.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -17,20 +17,20 @@ class BaseLLMWorker(QThread):
     stream_error = pyqtSignal(str)
     tool_call_requested = pyqtSignal(list)  # List of dicts with {"id": ..., "name": ..., "arguments": ...}
 
-    def __init__(self, parent: Optional[Any] = None):
+    def __init__(self, parent: Any | None = None):
         super().__init__(parent)
         self._is_cancelled = False
-        self._messages: List[Dict[str, Any]] = []
-        self._tools: Optional[List[Dict[str, Any]]] = None
+        self._messages: list[dict[str, Any]] = []
+        self._tools: list[dict[str, Any]] | None = None
         self._mode: str = "quick"
-        self._images: Optional[List[str]] = None
+        self._images: list[str] | None = None
 
     def start_stream(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         mode: str = "quick",
-        images: Optional[List[str]] = None,
+        images: list[str] | None = None,
     ) -> None:
         """Configures messages and starts the background execution thread."""
         self._is_cancelled = False
@@ -40,11 +40,11 @@ class BaseLLMWorker(QThread):
         self._images = images
         self.start()
 
-    def is_vision_capable(self, model: Optional[str] = None) -> bool:
+    def is_vision_capable(self, model: str | None = None) -> bool:
         """Checks whether the currently active (or specified) model supports vision/multimodal input."""
         return False
 
-    def find_vision_models(self) -> List[str]:
+    def find_vision_models(self) -> list[str]:
         """Discovers any vision-capable models available from the provider backend."""
         return []
 

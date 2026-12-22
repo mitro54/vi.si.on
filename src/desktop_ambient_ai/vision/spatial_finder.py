@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Optional, Tuple
 
 import cv2
 import numpy as np
@@ -63,9 +62,9 @@ class SpatialFinder:
         monitor: MonitorInfo,
         desired_width: int | None = None,
         desired_height: int | None = None,
-        prompt_rect: Optional[Any] = None,
-        cursor_pos: Optional[Tuple[int, int]] = None,
-        window_rects: Optional[List[Tuple[int, int, int, int]]] = None,
+        prompt_rect: Any | None = None,
+        cursor_pos: tuple[int, int] | None = None,
+        window_rects: List[tuple[int, int, int, int]] | None = None,
     ) -> SpatialResult:
         """
         Executes zero-flash window clutter mapping and edge density scanning to identify the clearest screen region,
@@ -285,13 +284,13 @@ class SpatialFinder:
 
     def find_prompt_position(
         self,
-        frame: Optional[np.ndarray],
+        frame: np.ndarray | None,
         monitor: MonitorInfo,
         modal_w: int,
         modal_h: int,
         placement_pref: str = "center",
         fallback_pref: str = "cursor",
-        cursor_pos: Optional[Tuple[int, int]] = None,
+        cursor_pos: tuple[int, int] | None = None,
     ) -> tuple[int, int, ThemeConfig]:
         """Finds optimal placement for input prompt modal respecting user preferences and clutter.
 

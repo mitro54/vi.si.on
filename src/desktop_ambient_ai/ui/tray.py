@@ -4,7 +4,6 @@ System Tray Manager for background ambient presence and quick actions.
 
 from __future__ import annotations
 
-from typing import Optional
 
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
@@ -21,7 +20,7 @@ class SystemTrayManager(QObject):
     settings_requested = pyqtSignal()
     quit_requested = pyqtSignal()
 
-    def __init__(self, parent: Optional[QObject] = None):
+    def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self.tray_icon = QSystemTrayIcon(self)
         self._init_icon()

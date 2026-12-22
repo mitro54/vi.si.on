@@ -5,14 +5,12 @@ Interactive first-launch Setup Wizard for models, hotkeys, dimensions, typograph
 from __future__ import annotations
 
 import sys
-from typing import List, Optional
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QPalette
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QFileDialog,
     QFrame,
     QGroupBox,
@@ -748,7 +746,7 @@ class ToolsFeaturesPage(QWizardPage):
         m_layout.addWidget(QLabel("Active MCP Servers:", mcp_group))
         self.mcp_list = QListWidget(mcp_group)
         self.mcp_list.setMinimumHeight(100)
-        self._mcp_configs: List[MCPServerConfig] = list(self.config.mcp_servers)
+        self._mcp_configs: list[MCPServerConfig] = list(self.config.mcp_servers)
         self._refresh_mcp_list()
         m_layout.addWidget(self.mcp_list)
 
@@ -941,7 +939,7 @@ class ToolsFeaturesPage(QWizardPage):
             self._mcp_configs.pop(idx)
             self._refresh_mcp_list()
 
-    def get_mcp_servers(self) -> List[MCPServerConfig]:
+    def get_mcp_servers(self) -> list[MCPServerConfig]:
         return list(self._mcp_configs)
 
     def _browse_kb_dir(self) -> None:

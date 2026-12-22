@@ -23,7 +23,8 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional
+from typing import Any
+from collections.abc import Callable
 
 from ..config import RingBufferConfig, get_default_config_dir
 
@@ -51,7 +52,7 @@ def default_portal_token_path() -> Path:
     return get_default_config_dir() / "portal_restore.token"
 
 
-def load_portal_restore_token(path: Optional[Path] = None) -> str:
+def load_portal_restore_token(path: Path | None = None) -> str:
     """Load saved `xdg-desktop-portal` ScreenCast `persist_mode=2` restore token (one-time prompt)."""
     target = path or default_portal_token_path()
     if target.is_file():
@@ -59,7 +60,7 @@ def load_portal_restore_token(path: Optional[Path] = None) -> str:
     return ""
 
 
-def save_portal_restore_token(token: str, path: Optional[Path] = None) -> Path:
+def save_portal_restore_token(token: str, path: Path | None = None) -> Path:
     """Persist `xdg-desktop-portal` ScreenCast restore token with `chmod 600`."""
     target = path or default_portal_token_path()
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -72,11 +73,11 @@ def save_portal_restore_token(token: str, path: Optional[Path] = None) -> Path:
 class RollingVideoBuffer:
     """Thread-safe, strictly memory-capped RAM ring buffer storing visual-diff keyframes."""
 
-    def __init__(self, config: Optional[RingBufferConfig] = None) -> None:
+    def __init__(self, config: RingBufferConfig | None = None) -> None:
         self.config = config or RingBufferConfig()
-        self._frames: Deque[BufferedFrame] = deque()
+        self._frames: deque[BufferedFrame] = deque()
         self._total_bytes: int = 0
-        self._last_thumb: Optional[Any] = None
+        self._last_thumb: Any | None = None
         self._lock = threading.Lock()
         self.paused_for_load: bool = False
         self._skipped_privacy: int = 0
@@ -131,9 +132,9 @@ class RollingVideoBuffer:
         frame_bgr: Any,
         *,
         window_title: str = "",
-        ts: Optional[float] = None,
+        ts: float | None = None,
         force: bool = False,
-    ) -> Optional[BufferedFrame]:
+    ) -> BufferedFrame | None:
         """Accept a BGR frame if not paused, not privacy-masked, and visually changed from last frame."""
         import numpy as np
         if frame_bgr is None or getattr(frame_bgr, "size", 0) == 0:
@@ -180,8 +181,8 @@ class RollingVideoBuffer:
         seconds: float = 30.0,
         max_frames: int = 6,
         *,
-        now: Optional[float] = None,
-    ) -> List[BufferedFrame]:
+        now: float | None = None,
+    ) -> list[BufferedFrame]:
         """Return up to `max_frames` evenly spaced keyframes from the last `seconds`."""
         ref_now = now if now is not None else time.time()
         cutoff = ref_now - max(1.0, seconds)
@@ -195,7 +196,7 @@ class RollingVideoBuffer:
         indices = np.linspace(0, len(window) - 1, num=max_frames, dtype=int)
         return [window[int(i)] for i in indices]
 
-    def stats(self) -> Dict[str, Any]:
+    def stats(self) -> dict[str, Any]:
         with self._lock:
             return {
                 "frame_count": len(self._frames),
@@ -221,8 +222,8 @@ def build_what_happened_payload(
     question: str = "What just happened on my screen? Explain any error, popup, or state change.",
     seconds: float = 30.0,
     max_frames: int = 6,
-    now: Optional[float] = None,
-) -> Dict[str, Any]:
+    now: float | None = None,
+) -> dict[str, Any]:
     """Extract keyframes from the rolling RAM buffer and format a multimodal request for `br.ai.n`."""
     frames = ring_buffer.get_recent_keyframes(seconds=seconds, max_frames=max_frames, now=now)
     images = [f.to_base64() for f in frames]
@@ -273,11 +274,11 @@ class BackgroundRingRecorder:
     """Optional low-CPU background sampler feeding `RollingVideoBuffer` on a timer."""
 
     ring_buffer: RollingVideoBuffer
-    capture_fn: Callable[[], Optional[Any]]
+    capture_fn: Callable[[], Any | None]
     window_title_fn: Callable[[], str] = _empty_title
     is_fullscreen_fn: Callable[[], bool] = _not_fullscreen
     _stop: threading.Event = field(default_factory=threading.Event, init=False)
-    _thread: Optional[threading.Thread] = field(default=None, init=False)
+    _thread: threading.Thread | None = field(default=None, init=False)
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():

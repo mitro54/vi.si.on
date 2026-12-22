@@ -2,7 +2,6 @@
 Unit tests for Orchestrator state machine, hotkey signals, and slot dispatching.
 """
 
-from unittest.mock import MagicMock
 
 from PyQt6.QtCore import QRect
 from PyQt6.QtWidgets import QApplication

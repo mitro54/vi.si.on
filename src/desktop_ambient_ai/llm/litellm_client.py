@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import litellm
 
@@ -17,7 +17,7 @@ from .base import BaseLLMWorker
 class LiteLLMWorker(BaseLLMWorker):
     """Executes cloud LLM inferences via LiteLLM with streaming and tool support."""
 
-    def __init__(self, provider_config: ProviderConfig, parent: Optional[Any] = None):
+    def __init__(self, provider_config: ProviderConfig, parent: Any | None = None):
         super().__init__(parent)
         self.provider_config = provider_config
 
@@ -27,7 +27,7 @@ class LiteLLMWorker(BaseLLMWorker):
             if val:
                 os.environ[key] = val
 
-    def _resolve_model(self) -> Optional[str]:
+    def _resolve_model(self) -> str | None:
         """Resolves configured cloud model."""
         if self._mode == "conversation":
             return (
@@ -39,7 +39,7 @@ class LiteLLMWorker(BaseLLMWorker):
             or self.provider_config.litellm_model
         )
 
-    def is_vision_capable(self, model: Optional[str] = None) -> bool:
+    def is_vision_capable(self, model: str | None = None) -> bool:
         """Checks if configured cloud model supports multimodal vision via LiteLLM."""
         if not model:
             model = self.provider_config.litellm_model_vision or self._resolve_model()
@@ -69,7 +69,7 @@ class LiteLLMWorker(BaseLLMWorker):
                 msg_copy = dict(m)
                 if self._images and msg_copy.get("role") == "user" and m == self._messages[-1]:
                     content_text = str(msg_copy.get("content", ""))
-                    parts: List[Dict[str, Any]] = [{"type": "text", "text": content_text}]
+                    parts: list[dict[str, Any]] = [{"type": "text", "text": content_text}]
                     for img_b64 in self._images:
                         parts.append({
                             "type": "image_url",
@@ -78,7 +78,7 @@ class LiteLLMWorker(BaseLLMWorker):
                     msg_copy["content"] = parts
                 formatted_messages.append(msg_copy)
 
-            kwargs: Dict[str, Any] = {
+            kwargs: dict[str, Any] = {
                 "model": model,
                 "messages": formatted_messages,
                 "stream": True,
@@ -89,7 +89,7 @@ class LiteLLMWorker(BaseLLMWorker):
 
             response = litellm.completion(**kwargs)
 
-            accumulated_tool_calls: List[Dict[str, Any]] = []
+            accumulated_tool_calls: list[dict[str, Any]] = []
 
             for chunk in response:
                 if self.is_cancelled():

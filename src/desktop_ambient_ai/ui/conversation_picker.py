@@ -4,12 +4,10 @@ Alt-Tab style Conversation Picker popup for switching past memorized sessions.
 
 from __future__ import annotations
 
-from typing import List, Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QKeyEvent
 from PyQt6.QtWidgets import (
-    QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -27,10 +25,10 @@ class ConversationPicker(QWidget):
     conversation_selected = pyqtSignal(str)  # conversation_id
     dismissed = pyqtSignal()
 
-    def __init__(self, store: ConversationStore, parent: Optional[QWidget] = None):
+    def __init__(self, store: ConversationStore, parent: QWidget | None = None):
         super().__init__(parent)
         self.store = store
-        self._summaries: List[ConversationSummary] = []
+        self._summaries: list[ConversationSummary] = []
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -60,7 +58,7 @@ class ConversationPicker(QWidget):
         self.list_widget.itemDoubleClicked.connect(self._on_item_chosen)
         layout.addWidget(self.list_widget)
 
-    def show_picker(self, cursor_pos: Optional[tuple] = None) -> None:
+    def show_picker(self, cursor_pos: tuple | None = None) -> None:
         """Populates past conversations, positions popup, and highlights first item."""
         self._summaries = self.store.list_persistent(limit=15)
         self.list_widget.clear()

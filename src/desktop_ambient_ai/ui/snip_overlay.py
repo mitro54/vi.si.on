@@ -8,9 +8,7 @@ from __future__ import annotations
 import base64
 import sys
 import time
-from typing import Optional
 
-import numpy as np
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QPoint, QRect, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QWidget
@@ -24,7 +22,7 @@ class ScreenSnipper(QWidget):
     region_selected = pyqtSignal(bytes, str, object, QRect)  # (png_bytes, b64_png, None, qrect)
     cancelled = pyqtSignal()
 
-    def __init__(self, capture_engine: Optional[ScreenCapture] = None, parent: Optional[QWidget] = None):
+    def __init__(self, capture_engine: ScreenCapture | None = None, parent: QWidget | None = None):
         super().__init__(parent)
         self.capture_engine = capture_engine or ScreenCapture()
 
@@ -36,8 +34,8 @@ class ScreenSnipper(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setCursor(Qt.CursorShape.CrossCursor)
 
-        self._start_pos: Optional[QPoint] = None
-        self._current_pos: Optional[QPoint] = None
+        self._start_pos: QPoint | None = None
+        self._current_pos: QPoint | None = None
         self._is_selecting = False
         self._virtual_rect = QRect()
 

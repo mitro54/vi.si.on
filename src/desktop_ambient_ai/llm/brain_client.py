@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 
@@ -11,9 +11,9 @@ from ..config import ProviderConfig
 
 
 def _build_brain_messages(
-    messages: List[Dict[str, Any]],
-    images: Optional[List[str]] = None,
-) -> List[Dict[str, Any]]:
+    messages: list[dict[str, Any]],
+    images: list[str] | None = None,
+) -> list[dict[str, Any]]:
     """Attach optional base64 PNG/JPEG screenshots to the final user turn in OpenAI multimodal format."""
     prepared = [dict(m) for m in messages]
     if not images or not prepared:
@@ -22,7 +22,7 @@ def _build_brain_messages(
     for idx in range(len(prepared) - 1, -1, -1):
         if prepared[idx].get("role") == "user":
             content = prepared[idx].get("content", "")
-            parts: List[Dict[str, Any]] = []
+            parts: list[dict[str, Any]] = []
             if isinstance(content, str):
                 parts.append({"type": "text", "text": content})
             elif isinstance(content, list):
@@ -37,11 +37,11 @@ def _build_brain_messages(
 
 async def query_brain_once(
     provider_config: ProviderConfig,
-    messages: List[Dict[str, Any]],
+    messages: list[dict[str, Any]],
     *,
-    images: Optional[List[str]] = None,
-    model: Optional[str] = None,
-    transport: Optional[httpx.AsyncBaseTransport] = None,
+    images: list[str] | None = None,
+    model: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
 ) -> str:
     """Headless-safe async request to `br.ai.n` `/v1/chat/completions` (zero PyQt6 dependency)."""
     base_url = provider_config.brain_url.rstrip("/")
@@ -53,7 +53,7 @@ async def query_brain_once(
         "messages": _build_brain_messages(messages, images=images),
         "stream": False,
     }
-    client_kwargs: Dict[str, Any] = {"timeout": float(provider_config.request_timeout_seconds)}
+    client_kwargs: dict[str, Any] = {"timeout": float(provider_config.request_timeout_seconds)}
     if transport is not None:
         client_kwargs["transport"] = transport
 
@@ -67,22 +67,22 @@ async def query_brain_once(
         return ""
 
 
-def create_brain_qt_worker(provider_config: ProviderConfig, parent: Optional[Any] = None) -> Any:
+def create_brain_qt_worker(provider_config: ProviderConfig, parent: Any | None = None) -> Any:
     """Lazily instantiate the PyQt6 `BrainWorker` only when GUI mode is active."""
     from .base import BaseLLMWorker
 
     class BrainWorker(BaseLLMWorker):
         """Streams responses from `br.ai.n`'s `/v1/chat/completions` SSE endpoint."""
 
-        def __init__(self, cfg: ProviderConfig, p: Optional[Any] = None):
+        def __init__(self, cfg: ProviderConfig, p: Any | None = None):
             super().__init__(p)
             self.config = cfg
 
-        def is_vision_capable(self, model: Optional[str] = None) -> bool:
+        def is_vision_capable(self, model: str | None = None) -> bool:
             target = (model or self.config.brain_model_vision or self.config.brain_model or "").lower()
             return "vision" in target or target == "bob"
 
-        def find_vision_models(self) -> List[str]:
+        def find_vision_models(self) -> list[str]:
             base_url = self.config.brain_url.rstrip("/")
             try:
                 resp = httpx.get(f"{base_url}/v1/models", timeout=3.0)
@@ -98,7 +98,7 @@ def create_brain_qt_worker(provider_config: ProviderConfig, parent: Optional[Any
         def run(self) -> None:
             base_url = self.config.brain_url.rstrip("/")
             model = self.config.brain_model_vision if self._images else self.config.brain_model
-            payload: Dict[str, Any] = {
+            payload: dict[str, Any] = {
                 "model": model or "Bob",
                 "messages": _build_brain_messages(self._messages, images=self._images),
                 "stream": True,

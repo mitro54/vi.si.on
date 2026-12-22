@@ -7,7 +7,6 @@ clicks (`WindowTransparentForInput` + `WA_ShowWithoutActivating`).
 
 from __future__ import annotations
 
-from typing import Optional
 
 from PyQt6.QtCore import QObject, QPoint, QRect, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygon
@@ -25,7 +24,7 @@ class GhostCursorBridge(QObject):
 class GhostCursorOverlay(QWidget):
     """Frameless, click-through translucent desktop overlay showing where `hu.ma.n` is acting."""
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._state = GhostCursorState(visible=False)
         self.setWindowFlags(

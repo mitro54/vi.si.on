@@ -2,7 +2,6 @@
 Unit tests for configuration management.
 """
 
-import json
 from pathlib import Path
 
 from desktop_ambient_ai.config import (

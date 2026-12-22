@@ -8,11 +8,10 @@ import sys
 import threading
 import time
 from enum import Enum
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 from PyQt6.QtCore import QObject, QPoint, QRect, pyqtSignal, pyqtSlot
-from PyQt6.QtWidgets import QApplication
 
 from .config import AppConfig
 from .llm.base import BaseLLMWorker
@@ -23,10 +22,9 @@ from .tools.tool_registry import ToolRegistry
 from .ui.conversation_picker import ConversationPicker
 from .ui.input_modal import InputModal
 from .ui.overlay_view import OverlayView
-from .ui.setup_wizard import SetupWizard
 from .ui.snip_overlay import ScreenSnipper
 from .vision.capture import MonitorInfo, ScreenCapture
-from .vision.spatial_finder import SpatialFinder, SpatialResult
+from .vision.spatial_finder import SpatialFinder
 
 
 class AppState(Enum):
@@ -54,8 +52,8 @@ class Orchestrator(QObject):
         config: AppConfig,
         store: ConversationStore,
         tool_registry: ToolRegistry,
-        knowledge_base: Optional[KnowledgeBase] = None,
-        parent: Optional[QObject] = None,
+        knowledge_base: KnowledgeBase | None = None,
+        parent: QObject | None = None,
     ):
         super().__init__(parent)
         self.config = config
@@ -64,8 +62,8 @@ class Orchestrator(QObject):
         self.knowledge_base = knowledge_base
 
         self.state = AppState.IDLE
-        self._current_session: Optional[ConversationSession] = None
-        self._last_quick_session: Optional[ConversationSession] = None
+        self._current_session: ConversationSession | None = None
+        self._last_quick_session: ConversationSession | None = None
         self._promotion_deadline: float = 0.0
         self._snipping_from_modal: bool = False
 
@@ -82,9 +80,9 @@ class Orchestrator(QObject):
         # LLM Worker
         self.llm_worker: BaseLLMWorker = create_llm_worker(config.provider, parent=self)
 
-        self._active_prompt_monitor: Optional[MonitorInfo] = None
-        self._active_prompt_rect: Optional[Any] = None
-        self._last_session_monitor: Optional[MonitorInfo] = None
+        self._active_prompt_monitor: MonitorInfo | None = None
+        self._active_prompt_rect: Any | None = None
+        self._last_session_monitor: MonitorInfo | None = None
 
         self._setup_signals()
         self._start_input_listeners()
@@ -151,11 +149,11 @@ class Orchestrator(QObject):
         except Exception as e:
             print(f"[Orchestrator] Global input hook initialization failed: {e}", file=sys.stderr)
 
-    def _get_cursor_pos(self) -> Optional[Tuple[int, int]]:
+    def _get_cursor_pos(self) -> tuple[int, int] | None:
         """Returns current cursor position in Qt logical coordinates (Wayland-safe)."""
         return self.capture.get_cursor_position()
 
-    def _get_target_monitor(self) -> Optional[MonitorInfo]:
+    def _get_target_monitor(self) -> MonitorInfo | None:
         """Determines target monitor based on screen_target preference.
 
         Uses focused-window / cursor detection on Windows/macOS/X11.
@@ -188,10 +186,10 @@ class Orchestrator(QObject):
         self,
         mode: str = "quick",
         turn_count: int = 1,
-        title: Optional[str] = None,
+        title: str | None = None,
         clear_text: bool = True,
-        target_monitor: Optional[MonitorInfo] = None,
-        exact_pos: Optional[QPoint] = None,
+        target_monitor: MonitorInfo | None = None,
+        exact_pos: QPoint | None = None,
     ) -> None:
         """Helper to show modal with user configured placement, screen target, and adaptive luminance contrast."""
         self.state = AppState.INPUT_ACTIVE
@@ -205,7 +203,7 @@ class Orchestrator(QObject):
         use_clutter_avoidance = getattr(self.config.overlay, "prompt_clutter_avoidance", True)
 
         theme = None
-        chosen_pos: Optional[QPoint] = None
+        chosen_pos: QPoint | None = None
 
         if target_mon:
             if exact_pos:
@@ -534,7 +532,7 @@ class Orchestrator(QObject):
         frame = self.capture.capture_monitor(target_monitor)
         return target_monitor, frame
 
-    def _build_messages_payload(self, current_query: str) -> List[Dict[str, Any]]:
+    def _build_messages_payload(self, current_query: str) -> list[dict[str, Any]]:
         """Constructs LLM message payload with system prompt, RAG context, and session history."""
         system_content = self.config.system_prompt
 
@@ -544,7 +542,7 @@ class Orchestrator(QObject):
             if rag_context:
                 system_content += f"\n\n{rag_context}"
 
-        payload: List[Dict[str, Any]] = [{"role": "system", "content": system_content}]
+        payload: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
 
         # Append session messages
         if self._current_session:

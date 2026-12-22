@@ -5,10 +5,9 @@ ChromaDB-powered Local Knowledge Base with file-watcher auto-ingestion.
 from __future__ import annotations
 
 import os
-import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import chromadb
 from watchdog.events import FileSystemEventHandler
@@ -61,7 +60,7 @@ class KnowledgeBase:
             metadata={"hnsw:space": "cosine"}
         )
 
-        self._observer: Optional[Observer] = None
+        self._observer: Observer | None = None
         if config.enabled and config.watch_directory:
             watch_path = Path(config.watch_directory)
             if watch_path.exists() and watch_path.is_dir():
@@ -88,7 +87,7 @@ class KnowledgeBase:
             except Exception:
                 pass
 
-    def _chunk_text(self, text: str, chunk_size: int = 600, overlap: int = 100) -> List[str]:
+    def _chunk_text(self, text: str, chunk_size: int = 600, overlap: int = 100) -> list[str]:
         """Splits document text into overlapping segments."""
         if not text.strip():
             return []
@@ -111,7 +110,7 @@ class KnowledgeBase:
             return
 
         try:
-            with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            with open(file_path, encoding="utf-8", errors="ignore") as f:
                 content = f.read()
 
             chunks = self._chunk_text(content)
@@ -148,7 +147,7 @@ class KnowledgeBase:
                 p = Path(root) / file
                 self.ingest_file(p)
 
-    def query(self, query_text: str, top_k: Optional[int] = None) -> List[KnowledgeChunk]:
+    def query(self, query_text: str, top_k: int | None = None) -> list[KnowledgeChunk]:
         """Retrieves top_k relevant snippets from vector index."""
         if not self.config.enabled:
             return []
@@ -186,7 +185,7 @@ class KnowledgeBase:
         return "\n\nRelevant Context from User Knowledge Base:\n" + "\n\n".join(items)
 
     @staticmethod
-    def get_tool_schema() -> Dict[str, Any]:
+    def get_tool_schema() -> dict[str, Any]:
         """Tool definition for explicit knowledge base search."""
         return {
             "type": "function",

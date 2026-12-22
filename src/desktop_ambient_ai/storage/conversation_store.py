@@ -4,12 +4,14 @@ SQLite-backed conversation session manager.
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Literal, Optional
+from typing import Literal
 
 from ..config import get_default_data_dir
 
@@ -29,10 +31,10 @@ class ConversationSession:
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     title: str = "New Conversation"
     mode: Literal["quick", "persistent"] = "quick"
-    messages: List[dict] = field(default_factory=list)  # list of {"role": str, "content": str, "timestamp": str}
+    messages: list[dict] = field(default_factory=list)  # list of {"role": str, "content": str, "timestamp": str}
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    _store: Optional[ConversationStore] = None
+    _store: ConversationStore | None = None
 
     def add_message(self, role: str, content: str) -> None:
         """Adds a message to the session."""
@@ -68,7 +70,7 @@ class ConversationSession:
 class ConversationStore:
     """Manages SQLite storage for conversations and messages."""
 
-    def __init__(self, db_path: Optional[Path | str] = None):
+    def __init__(self, db_path: Path | str | None = None):
         if db_path is None:
             data_dir = get_default_data_dir()
             data_dir.mkdir(parents=True, exist_ok=True)
@@ -79,10 +81,15 @@ class ConversationStore:
 
         self._init_db()
 
-    def _get_connection(self) -> sqlite3.Connection:
+    @contextlib.contextmanager
+    def _get_connection(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def _init_db(self) -> None:
         with self._get_connection() as conn:
@@ -139,7 +146,7 @@ class ConversationStore:
                     VALUES (?, ?, ?, ?)
                 """, (session.id, msg["role"], msg["content"], msg.get("timestamp", datetime.now(timezone.utc).isoformat())))
 
-    def get_session(self, session_id: str) -> Optional[ConversationSession]:
+    def get_session(self, session_id: str) -> ConversationSession | None:
         """Loads a session and its message history from SQLite."""
         with self._get_connection() as conn:
             row = conn.execute("SELECT * FROM conversations WHERE id = ?", (session_id,)).fetchone()
@@ -166,7 +173,7 @@ class ConversationStore:
                 _store=self
             )
 
-    def get_latest_persistent(self) -> Optional[ConversationSession]:
+    def get_latest_persistent(self) -> ConversationSession | None:
         """Returns the most recently updated persistent conversation."""
         with self._get_connection() as conn:
             row = conn.execute(
@@ -176,7 +183,7 @@ class ConversationStore:
                 return None
             return self.get_session(row["id"])
 
-    def list_persistent(self, limit: int = 20) -> List[ConversationSummary]:
+    def list_persistent(self, limit: int = 20) -> list[ConversationSummary]:
         """Lists persistent conversations for the picker UI."""
         with self._get_connection() as conn:
             rows = conn.execute("""

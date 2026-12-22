@@ -6,10 +6,9 @@ import os
 import time
 
 import numpy as np
-import pytest
 
 from desktop_ambient_ai.config import RingBufferConfig
-from desktop_ambient_ai.human_adapter import GhostCursorState, VisionOrganAdapter
+from desktop_ambient_ai.human_adapter import VisionOrganAdapter
 from desktop_ambient_ai.vision.ring_buffer import BackgroundRingRecorder, RollingVideoBuffer
 
 

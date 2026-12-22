@@ -5,7 +5,7 @@ SearXNG-based Web Search Tool with JSON format support.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 
@@ -25,7 +25,7 @@ class SearXNGSearch:
     def __init__(self, config: WebSearchConfig):
         self.config = config
 
-    def search(self, query: str) -> List[SearchResult]:
+    def search(self, query: str) -> list[SearchResult]:
         """Executes search query against configured SearXNG instance."""
         if not self.config.searxng_url:
             return []
@@ -52,7 +52,7 @@ class SearXNGSearch:
 
                 data = response.json()
                 raw_results = data.get("results", [])
-                results: List[SearchResult] = []
+                results: list[SearchResult] = []
                 for r in raw_results[: self.config.max_results]:
                     results.append(
                         SearchResult(
@@ -72,7 +72,7 @@ class SearXNGSearch:
                 )
             ]
 
-    def format_results_for_llm(self, results: List[SearchResult]) -> str:
+    def format_results_for_llm(self, results: list[SearchResult]) -> str:
         """Formats list of search results as a readable markdown string."""
         if not results:
             return "No web results found for this query."
@@ -82,7 +82,7 @@ class SearXNGSearch:
         return "\n".join(lines)
 
     @staticmethod
-    def get_tool_schema() -> Dict[str, Any]:
+    def get_tool_schema() -> dict[str, Any]:
         """Returns standard tool definition for function calling."""
         return {
             "type": "function",
