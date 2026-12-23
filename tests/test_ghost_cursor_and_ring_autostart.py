@@ -153,3 +153,75 @@ def test_confirm_prompt_dialog_space_approve_and_esc_deny_offscreen() -> None:
     app.processEvents()
     assert decisions == [("apr-111111", True), ("apr-222222", False)]
     dlg.close()
+
+
+def test_adversarial_confirm_dialog_plaintext_queue_and_approval_path_traversal() -> None:
+    import asyncio
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QKeyEvent
+    from PyQt6.QtWidgets import QApplication
+
+    from desktop_ambient_ai.human_adapter import ConfirmPromptSpec
+    from desktop_ambient_ai.ui.confirm_dialog import ConfirmPromptDialog
+
+    app = QApplication.instance() or QApplication([])
+    dlg = ConfirmPromptDialog()
+
+    # 1. PlainText format enforced so attacker HTML cannot render/spoof approval dialog
+    assert dlg.title_lbl.textFormat() == Qt.TextFormat.PlainText
+    assert dlg.detail_lbl.textFormat() == Qt.TextFormat.PlainText
+
+    # 2. Concurrent prompts queue FIFO instead of dropping the first approval
+    decisions: list[tuple[str, bool]] = []
+    dlg.decision_made.connect(lambda pid, ok: decisions.append((pid, ok)))
+    dlg.show_spec(
+        ConfirmPromptSpec(
+            prompt_id="apr-aaaaaa",
+            title="<b>Fake HTML</b>",
+            detail="<a href='http://evil'>Click</a>",
+            capability="motor.host_shell",
+        )
+    )
+    dlg.show_spec(
+        ConfirmPromptSpec(
+            prompt_id="apr-bbbbbb",
+            title="Second Prompt",
+            detail="Details 2",
+            capability="comms.send_external",
+        )
+    )
+    app.processEvents()
+    assert dlg.isVisible() is True
+
+    # Approve first -> second automatically pops up from FIFO queue!
+    dlg.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier))
+    app.processEvents()
+    assert dlg.isVisible() is True
+    assert "Second Prompt" in dlg.title_lbl.text()
+
+    # Deny second -> queue empty, dialog hides
+    dlg.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+    app.processEvents()
+    assert dlg.isVisible() is False
+    assert decisions == [("apr-aaaaaa", True), ("apr-bbbbbb", False)]
+    dlg.close()
+
+    # 3. Path traversal approval IDs MUST be rejected before making any HTTP call
+    called = {"n": 0}
+
+    import httpx
+
+    def _fail_transport(_req: httpx.Request) -> httpx.Response:
+        called["n"] += 1
+        return httpx.Response(200)
+
+    adapter = VisionOrganAdapter(
+        display_mode="wayland",
+        transport=httpx.MockTransport(_fail_transport),
+    )
+    for bad_id in ("apr-../../policy/actions", "apr-../x", "apr-ZZZZZZ", "not-an-apr", "apr-123456\n"):
+        ok = asyncio.run(adapter.submit_approval_decision(bad_id, True))
+        assert ok is False
+    assert called["n"] == 0

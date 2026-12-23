@@ -375,8 +375,9 @@ class VisionOrganAdapter:
 
     async def submit_approval_decision(self, prompt_id: str, approved: bool) -> bool:
         """Forward a 1-key (`Space`/`Esc`) HUD confirmation decision back to `hu.ma.n`."""
-        clean_id = (prompt_id or "").strip()
-        if not clean_id or not clean_id.startswith("apr-"):
+        import re
+
+        if not isinstance(prompt_id, str) or not re.fullmatch(r"apr-[a-f0-9]{6,24}\Z", prompt_id):
             return False
         client = self._build_client()
         if client is None:
@@ -384,7 +385,7 @@ class VisionOrganAdapter:
         try:
             async with client:
                 resp = await client.post(
-                    f"/v1/approvals/{clean_id}/decide",
+                    f"/v1/approvals/{prompt_id}/decide",
                     json={"decision": "approve" if approved else "deny", "decided_by": "vision_hud"},
                 )
                 return resp.status_code == 200
