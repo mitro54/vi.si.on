@@ -78,14 +78,17 @@ class OllamaWorker(BaseLLMWorker):
         return False
 
     @staticmethod
-    def find_vision_models(host: str = "http://127.0.0.1:11434") -> list[str]:
+    def find_vision_models(host: str | None = None) -> list[str]:
         """Discovers any vision-capable models currently installed in Ollama."""
+        import os
+
+        target_host = host or os.environ.get("OLLAMA_HOST") or os.environ.get("OLLAMA_URL") or "http://127.0.0.1:11434"
         vision_models: list[str] = []
         try:
-            models = OllamaWorker.list_models(host=host)
+            models = OllamaWorker.list_models(host=target_host)
             for m in models:
                 name = m.get("name", "")
-                if name and OllamaWorker.is_model_vision_capable(host, name):
+                if name and OllamaWorker.is_model_vision_capable(target_host, name):
                     vision_models.append(name)
         except Exception:
             pass

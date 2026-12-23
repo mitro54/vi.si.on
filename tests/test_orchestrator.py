@@ -113,11 +113,23 @@ def test_orchestrator_replay_buffer_trigger_and_cli_arg(tmp_path):
         ring_buffer=ring,
     )
 
+    # 1. Vision-capable model path (isolated from live Ollama/br.ai.n daemons)
+    orchestrator.llm_worker.is_vision_capable = lambda *_a, **_kw: True  # type: ignore[method-assign]
+    orchestrator.llm_worker.find_vision_models = lambda *_a, **_kw: ["mock-vision"]  # type: ignore[method-assign]
     attached = orchestrator.trigger_replay_buffer(seconds=30)
     assert attached == 2
     assert len(orchestrator.input_modal.get_attached_images()) == 2
     assert "Replay: 2 frames" in orchestrator.input_modal.img_chip.text()
     assert orchestrator.input_modal.isVisible()
+    orchestrator.dismiss()
+    assert orchestrator.state == AppState.IDLE
+
+    # 2. Non-vision model fallback warning path
+    orchestrator.llm_worker.is_vision_capable = lambda *_a, **_kw: False  # type: ignore[method-assign]
+    orchestrator.llm_worker.find_vision_models = lambda *_a, **_kw: []  # type: ignore[method-assign]
+    attached_no_v = orchestrator.trigger_replay_buffer(seconds=30)
+    assert attached_no_v == 2
+    assert "Model lacks vision (2 replay frames)" in orchestrator.input_modal.img_chip.text()
     orchestrator.dismiss()
     assert orchestrator.state == AppState.IDLE
 
