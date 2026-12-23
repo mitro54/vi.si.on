@@ -130,6 +130,7 @@ class VisionOrganAdapter:
         self.last_hud_overlay: dict[str, Any] | None = None
         self.last_confirm_prompt: ConfirmPromptSpec | None = None
         self.last_proprioception: dict[str, Any] | None = None
+        self.last_proprioception_prompt: str = ""
         self._loop_task: asyncio.Task[None] | None = None
         self._rpc_task: asyncio.Task[None] | None = None
         self._stop_event = asyncio.Event()
@@ -392,6 +393,19 @@ class VisionOrganAdapter:
         except (httpx.HTTPError, OSError):
             return False
 
+    def get_proprioception_prompt(self) -> str:
+        """Return the cached `[hu.ma.n SELF-STATE]` prompt block when attached (empty in standalone mode)."""
+        return self.last_proprioception_prompt if self.mode == "attached" else ""
+
+    async def _refresh_proprioception(self, client: httpx.AsyncClient) -> None:
+        r_prop = await client.get("/v1/proprioception")
+        if r_prop.status_code == 200:
+            self.last_proprioception = r_prop.json()
+            self._apply_homeostasis_throttling(self.last_proprioception)
+        r_prompt = await client.get("/v1/proprioception?format=prompt")
+        if r_prompt.status_code == 200:
+            self.last_proprioception_prompt = r_prompt.text.strip()
+
     async def try_attach(self) -> bool:
         """Zero-config attachment handshake; remains quietly standalone when no Body exists."""
         client = self._build_client()
@@ -403,10 +417,7 @@ class VisionOrganAdapter:
                 resp = await client.post("/v1/organs/attach", json=self.build_manifest())
                 if resp.status_code == 200:
                     self.mode = "attached"
-                    r_prop = await client.get("/v1/proprioception")
-                    if r_prop.status_code == 200:
-                        self.last_proprioception = r_prop.json()
-                        self._apply_homeostasis_throttling(self.last_proprioception)
+                    await self._refresh_proprioception(client)
                     return True
         except (httpx.HTTPError, OSError):
             pass
@@ -433,10 +444,7 @@ class VisionOrganAdapter:
             async with client:
                 resp = await client.post("/v1/organs/heartbeat", json=payload)
                 if resp.status_code == 200:
-                    r_prop = await client.get("/v1/proprioception")
-                    if r_prop.status_code == 200:
-                        self.last_proprioception = r_prop.json()
-                        self._apply_homeostasis_throttling(self.last_proprioception)
+                    await self._refresh_proprioception(client)
                     return True
                 if resp.status_code == 404:
                     return await self.try_attach()

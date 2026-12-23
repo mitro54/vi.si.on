@@ -55,6 +55,7 @@ class Orchestrator(QObject):
         tool_registry: ToolRegistry,
         knowledge_base: KnowledgeBase | None = None,
         ring_buffer: Any | None = None,
+        human_adapter: Any | None = None,
         parent: QObject | None = None,
     ):
         super().__init__(parent)
@@ -63,6 +64,7 @@ class Orchestrator(QObject):
         self.tool_registry = tool_registry
         self.knowledge_base = knowledge_base
         self.ring_buffer = ring_buffer
+        self.human_adapter = human_adapter
 
         self.state = AppState.IDLE
         self._current_session: ConversationSession | None = None
@@ -564,8 +566,19 @@ class Orchestrator(QObject):
         return target_monitor, frame
 
     def _build_messages_payload(self, current_query: str) -> list[dict[str, Any]]:
-        """Constructs LLM message payload with system prompt, RAG context, and session history."""
+        """Constructs LLM message payload with system prompt, live hu.ma.n proprioception, RAG, and history."""
         system_content = self.config.system_prompt
+
+        # Inject live `[hu.ma.n SELF-STATE]` when attached so vi.si.on quick queries know all attached organs & capabilities
+        if self.human_adapter is not None and hasattr(self.human_adapter, "get_proprioception_prompt"):
+            prop_block = str(self.human_adapter.get_proprioception_prompt() or "").strip()
+            if prop_block:
+                system_content += (
+                    "\n\nYou are the `vi.si.on` overlay organ currently attached to the `hu.ma.n` ecosystem. "
+                    "Answer questions about your attached organs, active/missing capabilities, hardware, and sandbox mode "
+                    "strictly from the live self-state snapshot below:\n\n"
+                    f"{prop_block}"
+                )
 
         # Inject RAG Knowledge Base context if available
         if self.knowledge_base and self.config.knowledge_base.enabled:

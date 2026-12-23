@@ -178,3 +178,25 @@ def test_vision_mime_sniffing_and_ring_privacy_enforcement() -> None:
     time.sleep(0.18)
     rec2.stop()
     assert ring2.stats()["frame_count"] == 0
+
+
+def test_quick_query_injects_live_human_proprioception(tmp_path):
+    """When attached to hu.ma.n, vi.si.on quick queries must know attached organs & capabilities."""
+    app = QApplication.instance() or QApplication([])
+    cfg = AppConfig()
+    store = ConversationStore(db_path=tmp_path / "test_prop.db")
+    orchestrator = Orchestrator(config=cfg, store=store, tool_registry=ToolRegistry(config=cfg))
+
+    # Standalone (no adapter / not attached): plain system prompt only
+    msgs = orchestrator._build_messages_payload("What organs are attached?")
+    assert "[hu.ma.n SELF-STATE]" not in msgs[0]["content"]
+
+    class _FakeHumanAdapter:
+        def get_proprioception_prompt(self) -> str:
+            return "[hu.ma.n SELF-STATE]\nattached_organs: brain-desktop, vision-primary, hands-primary\n[/hu.ma.n SELF-STATE]"
+
+    orchestrator.human_adapter = _FakeHumanAdapter()
+    msgs = orchestrator._build_messages_payload("What organs are attached?")
+    assert msgs[0]["role"] == "system"
+    assert "[hu.ma.n SELF-STATE]" in msgs[0]["content"]
+    assert "vision-primary" in msgs[0]["content"]

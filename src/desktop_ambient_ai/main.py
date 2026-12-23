@@ -227,6 +227,7 @@ def main() -> int:
         on_ghost_cursor=ghost_bridge.state_changed.emit,
         on_confirm_prompt=confirm_bridge.prompt_requested.emit,
     )
+    orchestrator.human_adapter = human_adapter
     _adapter_thread, adapter_loop = _start_adapter_thread(human_adapter)
 
     def _on_confirm_decision(prompt_id: str, approved: bool) -> None:
