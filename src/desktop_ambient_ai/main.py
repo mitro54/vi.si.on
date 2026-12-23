@@ -156,6 +156,7 @@ def main() -> int:
     from .tools.mcp_bridge import MCPBridge
     from .tools.tool_registry import ToolRegistry
     from .tools.web_search import SearXNGSearch
+    from .ui.confirm_dialog import ConfirmPromptBridge, ConfirmPromptDialog
     from .ui.ghost_cursor import GhostCursorBridge, GhostCursorOverlay
     from .ui.setup_wizard import SetupWizard
     from .ui.tray import SystemTrayManager
@@ -216,12 +217,26 @@ def main() -> int:
     ghost_bridge = GhostCursorBridge(app)
     ghost_bridge.state_changed.connect(ghost_overlay.apply_state)
 
+    confirm_dialog = ConfirmPromptDialog()
+    confirm_bridge = ConfirmPromptBridge(app)
+    confirm_bridge.prompt_requested.connect(confirm_dialog.show_spec)
+
     human_adapter = VisionOrganAdapter(
         display_mode=display_mode,
         ring_buffer=ring_buffer,
         on_ghost_cursor=ghost_bridge.state_changed.emit,
+        on_confirm_prompt=confirm_bridge.prompt_requested.emit,
     )
     _adapter_thread, adapter_loop = _start_adapter_thread(human_adapter)
+
+    def _on_confirm_decision(prompt_id: str, approved: bool) -> None:
+        if adapter_loop is not None and not adapter_loop.is_closed():
+            asyncio.run_coroutine_threadsafe(
+                human_adapter.submit_approval_decision(prompt_id, approved),
+                adapter_loop,
+            )
+
+    confirm_dialog.decision_made.connect(_on_confirm_decision)
 
     # Low-CPU non-interactive RAM ring recorder (auto-yields on heavy GPU / gaming load + privacy blocklist)
     ring_recorder: BackgroundRingRecorder | None = None

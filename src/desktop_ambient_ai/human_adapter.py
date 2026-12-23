@@ -22,10 +22,10 @@ import logging
 import os
 import platform
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from collections.abc import Callable
 
 import httpx
 
@@ -372,6 +372,24 @@ class VisionOrganAdapter:
         gpu_util = float(hw.get("gpu_util_pct", 0.0) or 0.0)
         profile = str(proprioception.get("resource_profile", "dedicated"))
         self.ring_buffer.paused_for_load = self.is_headless or (profile == "shared_work" and gpu_util >= 70.0)
+
+    async def submit_approval_decision(self, prompt_id: str, approved: bool) -> bool:
+        """Forward a 1-key (`Space`/`Esc`) HUD confirmation decision back to `hu.ma.n`."""
+        clean_id = (prompt_id or "").strip()
+        if not clean_id or not clean_id.startswith("apr-"):
+            return False
+        client = self._build_client()
+        if client is None:
+            return False
+        try:
+            async with client:
+                resp = await client.post(
+                    f"/v1/approvals/{clean_id}/decide",
+                    json={"decision": "approve" if approved else "deny", "decided_by": "vision_hud"},
+                )
+                return resp.status_code == 200
+        except (httpx.HTTPError, OSError):
+            return False
 
     async def try_attach(self) -> bool:
         """Zero-config attachment handshake; remains quietly standalone when no Body exists."""
