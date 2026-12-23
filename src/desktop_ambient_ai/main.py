@@ -318,6 +318,27 @@ def main() -> int:
 
     ipc_server.newConnection.connect(_handle_ipc_connection)
 
+    # On GNOME/Ubuntu Wayland, auto-register native desktop shortcuts once so <Alt>+1/<Alt>+3 work out-of-the-box
+    if detect_display_mode() == "wayland":
+        import shutil as _shutil
+        import subprocess as _sp
+
+        if _shutil.which("gsettings"):
+            try:
+                cur_kb = _sp.run(
+                    ["gsettings", "get", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings"],
+                    capture_output=True,
+                    text=True,
+                    timeout=2.0,
+                    check=False,
+                ).stdout
+                if "vision-quick" not in cur_kb:
+                    from .utils.autostart import setup_gnome_shortcuts
+
+                    setup_gnome_shortcuts()
+            except Exception:
+                pass
+
     print("=" * 60)
     print("🔮 vi.si.on is active and running in the background!")
     print("Global Hotkeys:")
